@@ -2,12 +2,14 @@
 //!
 //! The game is built in layers; each one only imports the layers above it in this list:
 //!
-//! 1. [`base`] — pausing, physics layers, controls, role markers
+//! 1. [`base`] — pausing and controls
+//! 2. [`world`] — light, sky and the level geometry
 //!
 //! Workspace crate plugins come first, from [`crate_plugins`].
 
 mod base;
 mod crate_plugins;
+mod world;
 
 use bevy::prelude::*;
 
@@ -23,6 +25,7 @@ fn main() {
             }),
             crate_plugins::CratePlugins,
             base::BasePlugins,
+            world::WorldPlugins,
         ))
         .run();
 }
