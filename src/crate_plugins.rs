@@ -8,6 +8,9 @@ use avian3d::prelude::PhysicsPlugins;
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::EnhancedInputPlugin;
+use character_anim::CharacterAnimPlugin;
+use character_controller::prelude::CharacterControllerPlugin;
+use orbit_camera::prelude::OrbitCameraPlugin;
 
 /// The crate plugins, in the order they are built.
 pub struct CratePlugins;
@@ -17,5 +20,8 @@ impl PluginGroup for CratePlugins {
         PluginGroupBuilder::start::<Self>()
             .add_group(PhysicsPlugins::default())
             .add(EnhancedInputPlugin)
+            .add(CharacterControllerPlugin)
+            .add(CharacterAnimPlugin)
+            .add(OrbitCameraPlugin)
     }
 }

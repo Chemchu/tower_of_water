@@ -30,6 +30,9 @@ orbit_camera = { path = "crates/orbit_camera" }
 avian3d.workspace = true
 bevy.workspace = true
 bevy_enhanced_input.workspace = true
+character_anim.workspace = true
+character_controller.workspace = true
+orbit_camera.workspace = true
 
 [lints]
 workspace = true

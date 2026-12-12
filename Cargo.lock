@@ -5913,6 +5913,9 @@ dependencies = [
  "avian3d",
  "bevy",
  "bevy_enhanced_input",
+ "character_anim",
+ "character_controller",
+ "orbit_camera",
 ]
 
 [[package]]
