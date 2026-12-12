@@ -43,7 +43,7 @@ Reusable systems live in workspace crates under `crates/`; the game is `src/`. `
 - `world/` — `environment` (sky, sun, ambient), `greybox/` (the test level: plain and hills, ramps of 10–50°, stairs with 15/25/60 cm steps (the round capsule bottom rides over edges up to about 45 cm), ledges, pillars, an alley, a house with a low back room, a spiral tower).
 - `humanoid/` — `character/` (capsule body, the UAL1 Standard mannequin and its clips, the controller/animation bridge).
 - `actors/` — `player/` (spawn; `gait` picks walk 1.4 / jog 4.5 / sprint 7 m/s from stick tilt, the walk toggle and sprint; camera-relative steering with `Momentum`; jump on the button via `JumpPressed`).
-- `presentation/` — `camera` (spawns the orbit camera with collision, recentring and surroundings on `GameLayer::Default`, feeds it `Controls`, fog).
+- `presentation/` — `camera` (spawns the orbit camera with collision, recentring and surroundings on `GameLayer::Default`, feeds it `Controls`, fog), `feedback` (landing shake from `Landed`, field of view widening while sprinting).
 - `tools/` — `probe` (`TW_PROBE` scripts).
 
 ## Assets
