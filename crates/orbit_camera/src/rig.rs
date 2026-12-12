@@ -116,6 +116,8 @@ pub struct OrbitCamera {
     pub pivot: Vec3,
     /// How far behind the pivot the camera sits this frame, after walls.
     pub distance: f32,
+    /// Extra field of view on top of the profile's, in radians; for speed effects.
+    pub fov_widening: f32,
 }
 
 impl Default for OrbitCamera {
@@ -129,6 +131,7 @@ impl Default for OrbitCamera {
             vertical_follow: 5.0,
             pivot: Vec3::ZERO,
             distance: CameraProfile::default().distance,
+            fov_widening: 0.0,
         }
     }
 }
@@ -238,14 +241,15 @@ fn reach_out(mut cameras: Query<&mut OrbitCamera>) {
     }
 }
 
-/// Keeps each camera's field of view at its profile's.
+/// Keeps each camera's field of view at its profile's plus its widening.
 fn fit_fov(mut cameras: Query<(&OrbitCamera, &mut Projection)>) {
     for (camera, mut projection) in &mut cameras {
+        let fov = camera.profile.fov + camera.fov_widening;
         if let Projection::Perspective(perspective) = projection.as_ref()
-            && (perspective.fov - camera.profile.fov).abs() > f32::EPSILON
+            && (perspective.fov - fov).abs() > f32::EPSILON
             && let Projection::Perspective(perspective) = projection.as_mut()
         {
-            perspective.fov = camera.profile.fov;
+            perspective.fov = fov;
         }
     }
 }
