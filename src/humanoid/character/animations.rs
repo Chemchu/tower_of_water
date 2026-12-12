@@ -18,6 +18,9 @@ const SPRINT: &str = "Sprint_Loop";
 const SPRINT_STRIDE: f32 = 8.25;
 const ANKLE_HEIGHT: f32 = 0.06;
 const LANDING_DURATION: f32 = 0.8;
+const TAKEOFF: &str = "Jump_Start";
+const TAKEOFF_START: f32 = 0.05;
+const TAKEOFF_SPEED: f32 = 2.5;
 const SOFT_IMPACT_SPEED: f32 = 6.5;
 const FULL_IMPACT_SPEED: f32 = 12.0;
 
@@ -64,7 +67,11 @@ fn feet() -> FootPlacement {
 /// Falling and landing.
 fn air() -> AirClips {
     AirClips {
-        takeoff: None,
+        takeoff: Some(TakeoffClip {
+            name: TAKEOFF.into(),
+            start: TAKEOFF_START,
+            speed: TAKEOFF_SPEED,
+        }),
         falling: "Jump_Loop".into(),
         landing: "Jump_Land".into(),
         landing_duration: LANDING_DURATION,
