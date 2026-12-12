@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use motion_math::smoothing;
 
 use crate::ControllerStep;
+use crate::momentum::Momentum;
 
 const GRIP_RATE: f32 = 30.0;
 const COAST_SHARE: f32 = 0.2;
@@ -193,7 +194,7 @@ fn walking_velocity(
 }
 
 /// Turns each character's input into horizontal velocity, or follows a driving lock.
-fn apply_movement(time: Res<Time>, mut query: Query<Mover>) {
+fn apply_movement(time: Res<Time>, mut query: Query<Mover, Without<Momentum>>) {
     for (movement, input, lock, rotation, traction, mut velocity) in &mut query {
         if let Some(drive) = lock.driving() {
             velocity.x = drive.x;
