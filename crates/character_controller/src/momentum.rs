@@ -49,7 +49,7 @@ pub struct Momentum {
     pub air_acceleration: f32,
     /// Turn speed in the air, in radians per second.
     pub air_turn_rate: f32,
-    /// Current ground speed along the facing.
+    /// Current ground speed along the facing; never more than the body really moved.
     pub speed: f32,
 }
 
@@ -161,7 +161,7 @@ type MomentumBody<'a> = (
 );
 
 /// Steps every [`Momentum`] body on the ground or in the air and writes its facing and
-/// horizontal velocity.
+/// horizontal velocity; speed lost to walls since last frame stays lost.
 fn carry_momentum(time: Res<Time>, mut bodies: Query<MomentumBody>) {
     let delta = time.delta_secs();
     for (mut momentum, movement, input, lock, grounded, mut rotation, mut velocity) in &mut bodies {
@@ -178,6 +178,7 @@ fn carry_momentum(time: Res<Time>, mut bodies: Query<MomentumBody>) {
         };
         let yaw = yaw_of(rotation.0);
         let horizontal = Vec2::new(velocity.x, velocity.z);
+        momentum.speed = momentum.speed.min(horizontal.length());
         let (yaw, horizontal) = if grounded.is_none_or(|grounded| grounded.on_ground) {
             let stride = momentum.ground_step(
                 Stride {
