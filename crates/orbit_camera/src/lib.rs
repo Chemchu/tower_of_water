@@ -1,6 +1,6 @@
 //! A third-person orbit camera for Bevy and Avian: the player turns it around a target with
-//! the mouse or a stick, it swings back behind a running target, trails it smoothly, stays out
-//! of walls and shakes.
+//! the mouse or a stick, it swings back behind a running target, trails it smoothly, moves in
+//! closer indoors, stays out of walls and shakes.
 //!
 //! The game writes [`OrbitInput`] on the camera each frame; everything else runs in
 //! [`OrbitCameraSystems`] in `PostUpdate`, before transform propagation, in the order of
@@ -12,6 +12,7 @@ mod collision;
 mod recenter;
 mod rig;
 mod shake;
+mod surroundings;
 
 use bevy::camera::CameraUpdateSystems;
 use bevy::prelude::*;
@@ -21,6 +22,7 @@ pub use collision::CameraCollision;
 pub use recenter::Recenter;
 pub use rig::{CameraProfile, LookSettings, OrbitCamera, OrbitInput, OrbitTarget};
 pub use shake::{CameraShake, ShakeCamera};
+pub use surroundings::Surroundings;
 
 /// Every orbit camera system, in `PostUpdate` before transform propagation.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +35,8 @@ pub enum OrbitStep {
     Turn,
     /// Swings it behind the target.
     Recenter,
+    /// Fits its profile to the space around the target.
+    Sense,
     /// Moves the pivot after the target.
     Follow,
     /// Pulls it in front of walls.
@@ -53,6 +57,7 @@ impl Plugin for OrbitCameraPlugin {
             (
                 OrbitStep::Turn,
                 OrbitStep::Recenter,
+                OrbitStep::Sense,
                 OrbitStep::Follow,
                 OrbitStep::Collide,
                 OrbitStep::Place,
@@ -65,7 +70,12 @@ impl Plugin for OrbitCameraPlugin {
         )
         .add_observer(shake::add_trauma)
         .add_systems(PostUpdate, shake::shake_cameras.in_set(OrbitStep::Shake))
-        .add_plugins((rig::plugin, recenter::plugin, collision::plugin));
+        .add_plugins((
+            rig::plugin,
+            recenter::plugin,
+            collision::plugin,
+            surroundings::plugin,
+        ));
     }
 }
 
@@ -74,5 +84,6 @@ pub mod prelude {
     pub use crate::{
         CameraCollision, CameraProfile, CameraShake, LookSettings, OrbitCamera, OrbitCameraPlugin,
         OrbitCameraSystems, OrbitInput, OrbitStep, OrbitTarget, Recenter, ShakeCamera,
+        Surroundings,
     };
 }

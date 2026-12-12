@@ -37,6 +37,17 @@ pub struct CameraProfile {
     pub fov: f32,
 }
 
+impl CameraProfile {
+    /// The profile `t` of the way from this one to `other`.
+    pub fn lerp(&self, other: &Self, t: f32) -> Self {
+        Self {
+            distance: self.distance.lerp(other.distance, t),
+            pivot_height: self.pivot_height.lerp(other.pivot_height, t),
+            fov: self.fov.lerp(other.fov, t),
+        }
+    }
+}
+
 impl Default for CameraProfile {
     fn default() -> Self {
         Self {
