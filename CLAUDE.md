@@ -15,6 +15,7 @@ cargo run                         # play (Esc pauses and frees the cursor, click
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 TW_PROBE=tour cargo run           # scripted run: screenshots in target/probe_tour_*.png, `probe t=` log lines
+TW_PROBE=moves cargo run          # acceleration, sprint reversal, ledge jump, stairs and ramps, logged
 ```
 
 Pre-commit hooks run `clippy` and `rustfmt`.
@@ -32,16 +33,16 @@ Reusable systems live in workspace crates under `crates/`; the game is `src/`. `
 - `motion_math` — `decay`, `smoothing`, angle helpers.
 - `ik` → `bevy_ik` — two-bone and FABRIK solvers; used only for foot IK.
 - `bevy_skeleton` — `BoneIndex` / `Bones` name lookups.
-- `character_controller` — a dynamic capsule riding over the ground (`GroundFollow`, `Grounded`), `CharacterMovement`, `MovementInput`, `MovementLock`, `Traction`, `FaceMovement`. Runs in `CharacterControllerSystems` (`Update`).
+- `character_controller` — a dynamic capsule riding over the ground (`GroundFollow`, `Grounded`), `CharacterMovement`, `MovementInput`, `MovementLock`, `Traction`, `FaceMovement`, `Momentum` (weighty speed and turning), `Jump` (buffer, coyote time, heavier fall), `GroundRelease`, `Landed`/`Jumped` events. Ground probes start at feet + `max_step`; slopes steeper than `max_slope` block movement into them. Runs in `CharacterControllerSystems` (`Update`), chained by `ControllerStep` (Move → Ground → Jump).
 - `character_anim` — glTF rigs, locomotion, actions by claims (`Want`), air clips, foot IK. Every pose comes from a clip; the only bones moved in code are the feet (foot IK).
 - `orbit_camera` — `OrbitCamera` (yaw, pitch, `CameraProfile`, trailing pivot), `OrbitInput`, `OrbitTarget`, `CameraShake` / `ShakeCamera`. Runs in `OrbitCameraSystems` (`PostUpdate`), chained by `OrbitStep`.
 
 ### Game crate (`src/`), bottom layer first
 
 - `base/` — `pause` (`Pause` state: virtual time stops, cursor freed), `physics` (`GameLayer`), `controls/` (every input on `bevy_enhanced_input`, read into the `Controls` snapshot in `ControlsSystems`; rebind via `ControlBindings`; gamepad defaults follow BotW: North jumps, South sprints, ZL recentres), `roles::Player`.
-- `world/` — `environment` (sky, sun, ambient), `greybox/` (the test level: plain and hills, ramps of 10–50°, stairs with 15/25/35 cm steps, ledges, pillars, an alley, a house with a low back room, a spiral tower).
+- `world/` — `environment` (sky, sun, ambient), `greybox/` (the test level: plain and hills, ramps of 10–50°, stairs with 15/25/60 cm steps (the round capsule bottom rides over edges up to about 45 cm), ledges, pillars, an alley, a house with a low back room, a spiral tower).
 - `humanoid/` — `character/` (capsule body, the UAL1 Standard mannequin and its clips, the controller/animation bridge).
-- `actors/` — `player/` (spawn, camera-relative steering).
+- `actors/` — `player/` (spawn; `gait` picks walk 1.4 / jog 4.5 / sprint 7 m/s from stick tilt, the walk toggle and sprint; camera-relative steering with `Momentum`; jump on the button via `JumpPressed`).
 - `presentation/` — `camera` (spawns the orbit camera, feeds it `Controls`, fog).
 - `tools/` — `probe` (`TW_PROBE` scripts).
 

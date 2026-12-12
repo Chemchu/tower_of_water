@@ -5,7 +5,7 @@
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
-use character_controller::prelude::Grounded;
+use character_controller::prelude::{Grounded, Jumped, Landed, Momentum};
 use orbit_camera::prelude::OrbitCamera;
 
 use crate::base::controls::{Controls, ControlsSystems};
@@ -32,10 +32,13 @@ impl Plugin for ProbePlugin {
             next: 0,
             elapsed: 0.0,
             held: Controls::default(),
+            jump: false,
             since_log: 0.0,
         })
         .add_systems(PreUpdate, drive.after(ControlsSystems))
-        .add_systems(Last, log_player);
+        .add_systems(Last, log_player)
+        .add_observer(log_jump)
+        .add_observer(log_landing);
     }
 }
 
@@ -48,6 +51,8 @@ pub enum Step {
     Teleport(Vec3),
     /// Turns the camera to this yaw and pitch, in degrees.
     Look(f32, f32),
+    /// Presses jump for one frame.
+    Jump,
     /// Saves a screenshot under this name.
     Shot(&'static str),
     /// Ends the run.
@@ -64,16 +69,31 @@ struct Probe {
     next: usize,
     elapsed: f32,
     held: Controls,
+    jump: bool,
     since_log: f32,
 }
 
 /// Controls that move forward, optionally sprinting.
 fn forward(sprint: bool) -> Controls {
+    toward(Vec2::Y, sprint)
+}
+
+/// Controls that move along `movement` relative to the camera, optionally sprinting.
+fn toward(movement: Vec2, sprint: bool) -> Controls {
     Controls {
-        movement: Vec2::Y,
+        movement,
         sprint,
         ..default()
     }
+}
+
+/// Stands still at `at`, looking along `yaw` degrees, from time `from`.
+fn stand(from: f32, at: Vec3, yaw: f32) -> [(f32, Step); 3] {
+    [
+        (from, Step::Hold(Controls::default())),
+        (from + 0.05, Step::Teleport(at)),
+        (from + 0.1, Step::Look(yaw, 15.0)),
+    ]
 }
 
 /// The steps of the script `name`.
@@ -97,6 +117,32 @@ fn script(name: &str) -> Option<Script> {
             (13.0, Step::Shot("hills")),
             (13.1, Step::Quit),
         ],
+        "moves" => [
+            vec![
+                (2.0, Step::Hold(forward(false))),
+                (4.0, Step::Hold(forward(true))),
+                (6.0, Step::Shot("sprint")),
+                (6.1, Step::Hold(toward(Vec2::NEG_Y, true))),
+                (6.25, Step::Shot("reverse")),
+                (8.0, Step::Hold(Controls::default())),
+            ],
+            stand(9.0, Vec3::new(0.0, 0.0, 6.5), 180.0).to_vec(),
+            vec![
+                (9.5, Step::Hold(forward(false))),
+                (9.85, Step::Jump),
+                (10.2, Step::Shot("ledge_jump")),
+                (11.0, Step::Hold(Controls::default())),
+            ],
+            stand(12.0, Vec3::new(-2.0, 0.0, -8.0), 0.0).to_vec(),
+            vec![(12.5, Step::Hold(forward(false)))],
+            stand(15.0, Vec3::new(2.0, 0.0, -8.0), 0.0).to_vec(),
+            vec![(15.5, Step::Hold(forward(false)))],
+            stand(18.0, Vec3::new(30.0, 0.0, -4.0), 0.0).to_vec(),
+            vec![(18.5, Step::Hold(forward(false)))],
+            stand(22.0, Vec3::new(34.0, 0.0, -4.0), 0.0).to_vec(),
+            vec![(22.5, Step::Hold(forward(false))), (26.0, Step::Quit)],
+        ]
+        .concat(),
         _ => return None,
     };
     Some(steps)
@@ -135,6 +181,7 @@ fn drive(
                     camera.pitch = pitch.to_radians();
                 }
             }
+            Step::Jump => probe.jump = true,
             Step::Shot(shot) => {
                 let path = format!("target/probe_{}_{shot}.png", probe.name);
                 info!("probe shot {path}");
@@ -148,27 +195,45 @@ fn drive(
         }
     }
     *controls = probe.held;
+    if probe.jump {
+        controls.jump.just_pressed = true;
+        controls.jump.held = true;
+        probe.jump = false;
+    }
+}
+
+/// Logs every takeoff.
+fn log_jump(jumped: On<Jumped>, probe: Res<Probe>, bodies: Query<&Position>) {
+    let at = bodies
+        .get(jumped.entity)
+        .map(|position| position.0)
+        .unwrap_or_default();
+    info!("probe t={:.2} jumped at {at:.2}", probe.elapsed);
+}
+
+/// Logs every landing and how hard it was.
+fn log_landing(landed: On<Landed>, probe: Res<Probe>) {
+    info!(
+        "probe t={:.2} landed at {:.2} m/s",
+        probe.elapsed, landed.fall_speed
+    );
 }
 
 /// Logs the player's position, speed and ground contact a few times a second.
 fn log_player(
     time: Res<Time<Real>>,
     mut probe: ResMut<Probe>,
-    players: Query<(&Position, &LinearVelocity, &Grounded), With<Player>>,
+    players: Query<(&Position, &LinearVelocity, &Grounded, &Momentum), With<Player>>,
 ) {
     probe.since_log += time.delta_secs();
     if probe.since_log < LOG_EVERY {
         return;
     }
     probe.since_log = 0.0;
-    for (position, velocity, grounded) in &players {
+    for (position, velocity, grounded, momentum) in &players {
         info!(
             "probe t={:.2} pos={:.2} speed={:.2} vy={:.2} grounded={}",
-            probe.elapsed,
-            position.0,
-            velocity.0.xz().length(),
-            velocity.y,
-            grounded.on_ground
+            probe.elapsed, position.0, momentum.speed, velocity.y, grounded.on_ground
         );
     }
 }
