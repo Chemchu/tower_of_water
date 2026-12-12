@@ -7,6 +7,7 @@
 //! 3. [`humanoid`] — the character model, body and animation
 //! 4. [`actors`] — the player
 //! 5. [`presentation`] — the camera
+//! 6. [`tools`] — scripted probe runs
 //!
 //! Workspace crate plugins come first, from [`crate_plugins`].
 
@@ -15,6 +16,7 @@ mod base;
 mod crate_plugins;
 mod humanoid;
 mod presentation;
+mod tools;
 mod world;
 
 use bevy::prelude::*;
@@ -35,6 +37,7 @@ fn main() {
             humanoid::HumanoidPlugins,
             actors::ActorsPlugins,
             presentation::PresentationPlugins,
+            tools::ToolsPlugins,
         ))
         .run();
 }

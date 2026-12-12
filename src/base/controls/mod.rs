@@ -22,10 +22,19 @@ impl Plugin for ControlsPlugin {
         app.add_input_context::<GameControls>()
             .init_resource::<Controls>()
             .init_resource::<ControlBindings>()
-            .add_systems(PreUpdate, read_controls.after(EnhancedInputSystems::Apply))
+            .add_systems(
+                PreUpdate,
+                read_controls
+                    .in_set(ControlsSystems)
+                    .after(EnhancedInputSystems::Apply),
+            )
             .add_plugins((actions::plugin, bindings::plugin));
     }
 }
+
+/// The `PreUpdate` set that fills [`Controls`]; read it after this.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ControlsSystems;
 
 /// This frame's player input.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
