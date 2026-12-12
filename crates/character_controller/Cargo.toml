@@ -1,0 +1,13 @@
+[package]
+name = "character_controller"
+version.workspace = true
+edition.workspace = true
+description = "Physics character controller for Bevy + Avian: input-driven movement, movement locks, ground follow, facing."
+
+[dependencies]
+avian3d.workspace = true
+bevy.workspace = true
+motion_math.workspace = true
+
+[lints]
+workspace = true
