@@ -3,11 +3,12 @@ use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
 
 use super::skeleton::Skeleton;
-use super::{AnimationRig, AnimationSet};
+use super::{AnimationRig, AnimationSet, Locomotion, LocomotionRig};
 use crate::action::ActionLayer;
 use crate::action::build_actions;
 use crate::air::AirRig;
 use crate::air::build_air;
+use crate::bands::build_bands;
 use crate::foot::FootRig;
 use crate::foot::build_feet;
 use crate::gait::GaitRig;
@@ -97,17 +98,28 @@ impl<'a> RigSources<'a> {
     }
 }
 
-type BaseLocomotion = (AnimationNodeIndex, [AnimationNodeIndex; 8], [f32; 8]);
-
-fn build_base(set: &AnimationSet, graph: &mut RigGraph) -> Result<BaseLocomotion, String> {
+/// Adds the idle and the base locomotion to the graph.
+fn build_base(
+    set: &AnimationSet,
+    graph: &mut RigGraph,
+) -> Result<(AnimationNodeIndex, LocomotionRig), String> {
     let idle = graph.add(&set.idle, FULL_BODY)?;
-    let mut locomotion = [idle; 8];
-    let mut stride_speeds = [0.0; 8];
-    for (index, clip) in set.locomotion.clone().into_array().iter().enumerate() {
-        locomotion[index] = graph.add(&clip.name, FULL_BODY)?;
-        stride_speeds[index] = clip.stride_speed;
-    }
-    Ok((idle, locomotion, stride_speeds))
+    let locomotion = match &set.locomotion {
+        Locomotion::Directional(directional) => {
+            let mut nodes = [idle; 8];
+            let mut stride_speeds = [0.0; 8];
+            for (index, clip) in directional.clone().into_array().iter().enumerate() {
+                nodes[index] = graph.add(&clip.name, FULL_BODY)?;
+                stride_speeds[index] = clip.stride_speed;
+            }
+            LocomotionRig::Directional {
+                nodes,
+                stride_speeds,
+            }
+        }
+        Locomotion::Bands(bands) => LocomotionRig::Bands(build_bands(bands, graph)?),
+    };
+    Ok((idle, locomotion))
 }
 
 struct Features {
@@ -156,14 +168,13 @@ pub(crate) fn build_rig(
 ) -> Result<(AnimationGraph, AnimationRig), String> {
     let mut graph = RigGraph::new(sources.libraries(), sources.clips);
     graph.split_body(skeleton, &set.upper_body_root)?;
-    let (idle, locomotion, stride_speeds) = build_base(set, &mut graph)?;
+    let (idle, locomotion) = build_base(set, &mut graph)?;
     let features = build_features(set, sources, skeleton, &mut graph)?;
     let rig = AnimationRig {
         player: skeleton.player,
         model: skeleton.model(),
         idle,
         locomotion,
-        stride_speeds,
         gaits: features.gaits,
         actions: features.actions,
         local_velocity: Vec2::ZERO,

@@ -2,7 +2,7 @@
 
 Character animation for Bevy rigs built from glTF clips.
 
-- `AnimationSet`: everything a character can play: idle, eight-direction `locomotion` (`Directional<LocomotionClip>`, blended by velocity and scaled by stride speed), alternative `gaits`, `postures`, `ActionSpec`s, `AirClips`, `FootPlacement` and `Retarget`. Extra glTFs add clips or override them.
+- `AnimationSet`: everything a character can play: idle, `locomotion` (`Locomotion::Directional`: eight `LocomotionClip`s blended by direction of travel and scaled by stride speed; or `Locomotion::Bands`: forward `SpeedBand`s — walk, jog, sprint — blended by ground speed with their cycles locked together), alternative `gaits`, `postures`, `ActionSpec`s, `AirClips`, `FootPlacement` and `Retarget`. Extra glTFs add clips or override them.
 - `AnimationRig`: built and inserted (with a `bevy_skeleton::BoneIndex`) once the assets load. Observe `On<Add<AnimationRig>>` to attach props to bones.
 - Actions are state-driven claims: trigger `Want::hold(entity, name, priority)` every frame you want an action held, or `Want::once(...)` to play it to its end. Higher priorities interrupt once the running action's `Cancel` allows; upper-body actions play over locomotion. `ActionStarted` reports starts; `ReleaseAction` lets a repeating section or held pose finish; `ActionPitch` blends aimed variants.
 - `ActiveGait` and `ActivePosture` choose a gait and a posture; `GroundContact` drives falling and landing, which can ask for a `MovementLockRequest`.

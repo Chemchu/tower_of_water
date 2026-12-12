@@ -11,6 +11,7 @@ pub(crate) use skeleton::Skeleton;
 
 use crate::action::{ActionLayer, ActionSpec, ActionStatus};
 use crate::air::{AirClips, AirRig, GroundContact};
+use crate::bands::{BandRig, SpeedBand};
 use crate::foot::{FootPlacement, FootRig};
 use crate::gait::GaitRig;
 use crate::posture::{Posture, PostureRig};
@@ -55,6 +56,27 @@ impl<T> Directional<T> {
     }
 }
 
+/// How a character moves its legs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Locomotion {
+    /// One clip per direction relative to the facing, blended by the direction of travel;
+    /// for characters that strafe.
+    Directional(Box<Directional<LocomotionClip>>),
+    /// Forward clips for rising speeds, blended by ground speed; for characters that always
+    /// face where they move.
+    Bands(Vec<SpeedBand>),
+}
+
+/// The built locomotion: graph nodes and timing for either kind.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum LocomotionRig {
+    Directional {
+        nodes: [AnimationNodeIndex; 8],
+        stride_speeds: [f32; 8],
+    },
+    Bands(Vec<BandRig>),
+}
+
 /// A locomotion clip and the speed it was authored at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocomotionClip {
@@ -88,7 +110,7 @@ impl LocomotionClip {
 ///         gltf: assets.load("models/character.glb"),
 ///         upper_body_root: "spine_01".into(),
 ///         idle: "Idle".into(),
-///         locomotion: Directional {
+///         locomotion: Locomotion::Directional(Box::new(Directional {
 ///             forward: walk("Walk_F"),
 ///             forward_right: walk("Walk_FR"),
 ///             right: walk("Walk_R"),
@@ -97,7 +119,7 @@ impl LocomotionClip {
 ///             back_left: walk("Walk_BL"),
 ///             left: walk("Walk_L"),
 ///             forward_left: walk("Walk_FL"),
-///         },
+///         })),
 ///         gaits: Vec::new(),
 ///         actions: vec![ActionSpec::new("Reload", Cancel::After(0.8))],
 ///         feet: None,
@@ -118,9 +140,10 @@ pub struct AnimationSet {
     pub upper_body_root: String,
     /// Idle clip.
     pub idle: String,
-    /// Base locomotion in eight directions.
-    pub locomotion: Directional<LocomotionClip>,
-    /// Alternative locomotion sets chosen by [`ActiveGait`](crate::gait::ActiveGait).
+    /// Base locomotion.
+    pub locomotion: Locomotion,
+    /// Alternative directional sets chosen by [`ActiveGait`](crate::gait::ActiveGait); only
+    /// used with [`Locomotion::Directional`].
     pub gaits: Vec<Directional<LocomotionClip>>,
     /// Actions it can play.
     pub actions: Vec<ActionSpec>,
@@ -147,8 +170,7 @@ pub struct AnimationRig {
     pub(crate) player: Entity,
     pub(crate) model: Entity,
     pub(crate) idle: AnimationNodeIndex,
-    pub(crate) locomotion: [AnimationNodeIndex; 8],
-    pub(crate) stride_speeds: [f32; 8],
+    pub(crate) locomotion: LocomotionRig,
     pub(crate) gaits: Vec<GaitRig>,
     pub(crate) actions: ActionLayer,
     pub(crate) local_velocity: Vec2,
@@ -301,8 +323,13 @@ fn loaded_libraries<'a>(set: &AnimationSet, sources: &'a ClipSources) -> Option<
 
 fn start_rig(player: &mut AnimationPlayer, rig: &AnimationRig) {
     player.play(rig.idle).repeat().set_weight(1.0);
-    for node in rig.locomotion {
-        player.play(node).repeat().set_weight(0.0);
+    match &rig.locomotion {
+        LocomotionRig::Directional { nodes, .. } => {
+            for node in nodes {
+                player.play(*node).repeat().set_weight(0.0);
+            }
+        }
+        LocomotionRig::Bands(bands) => crate::bands::start_bands(player, bands),
     }
     for node in rig.gaits.iter().flat_map(|gait| gait.nodes) {
         player.play(node).repeat().set_weight(0.0);

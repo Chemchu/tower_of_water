@@ -1,7 +1,8 @@
 //! Character animation for Bevy rigs built from glTF clips.
 //!
 //! Insert an [`AnimationSet`] on a character: once its glTF (and any extra or retargeted
-//! clips) has loaded, an [`AnimationRig`] is built with an idle, eight-direction locomotion
+//! clips) has loaded, an [`AnimationRig`] is built with an idle, locomotion (eight directions,
+//! or speed bands for characters that face where they move)
 //! blended by velocity, alternative gaits ([`ActiveGait`]), postures ([`ActivePosture`]),
 //! falling and landing ([`AirClips`]), an action layer over it and foot placement on uneven
 //! ground ([`FootPlacement`]).
@@ -17,6 +18,7 @@
 
 mod action;
 mod air;
+mod bands;
 mod foot;
 mod gait;
 mod locomotion;
@@ -36,12 +38,13 @@ pub use action::{
     ReleaseAction, Want,
 };
 pub use air::{AirClips, GroundContact};
+pub use bands::SpeedBand;
 pub use foot::FootPlacement;
 pub use gait::ActiveGait;
 pub use movement_lock::{LockMovement, MovementLockRequest};
 pub use posture::{ActivePosture, Posture};
 pub use retarget::Retarget;
-pub use rig::{AnimationRig, AnimationSet, Directional, LocomotionClip};
+pub use rig::{AnimationRig, AnimationSet, Directional, Locomotion, LocomotionClip};
 
 /// `PostUpdate` animation sets: rig building, actions and locomotion before Bevy's animation;
 /// retargeting and foot placement after it, before IK.
@@ -89,7 +92,7 @@ pub mod prelude {
     pub use crate::{
         ActionPitch, ActionSpec, ActionStarted, ActionStatus, ActiveGait, ActivePosture, AirClips,
         AnimationRig, AnimationSet, Cancel, CharacterAnimPlugin, CharacterAnimSystems, Directional,
-        FootPlacement, GroundContact, LockMovement, LocomotionClip, MovementLockRequest, Posture,
-        ReleaseAction, Retarget, Want,
+        FootPlacement, GroundContact, LockMovement, Locomotion, LocomotionClip,
+        MovementLockRequest, Posture, ReleaseAction, Retarget, SpeedBand, Want,
     };
 }

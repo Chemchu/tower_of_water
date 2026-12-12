@@ -34,7 +34,7 @@ fn spawn_player(mut commands: Commands, asset_server: Res<AssetServer>) {
         character(
             &asset_server,
             MANNEQUIN,
-            mannequin_animations(&asset_server),
+            mannequin_animations(&asset_server, Gait::BAND_SPEEDS),
         ),
         Gait::default(),
         WalkToggle::default(),

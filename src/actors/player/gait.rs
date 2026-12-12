@@ -30,6 +30,9 @@ pub enum Gait {
 }
 
 impl Gait {
+    /// The speed of each gait, slowest first, for the animation's speed bands.
+    pub const BAND_SPEEDS: [f32; 3] = [WALK_SPEED, JOG_SPEED, SPRINT_SPEED];
+
     /// The gait for a stick pushed `tilt` of the way, the walk toggle and the sprint button;
     /// sprinting wins over walking.
     pub fn choose(tilt: f32, walking: bool, sprinting: bool) -> Self {

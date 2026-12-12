@@ -3,9 +3,10 @@ use std::f32::consts::{FRAC_PI_4, TAU};
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
+use crate::bands::drive_bands;
 use crate::gait::{ActiveGait, blend_gaits};
 use crate::posture::{ActivePosture, PostureRig, Restart};
-use crate::rig::AnimationRig;
+use crate::rig::{AnimationRig, LocomotionRig};
 use motion_math::{blend_towards, smoothing, wrap_angle};
 
 const VELOCITY_SMOOTHING: f32 = 12.0;
@@ -16,7 +17,7 @@ const MIN_PLAYBACK_RATE: f32 = 0.5;
 const MAX_PLAYBACK_RATE: f32 = 2.5;
 const MIN_LOCOMOTION_SHARE: f32 = 1e-3;
 
-type LocomotionRig<'a> = (
+type MovingRig<'a> = (
     &'a mut AnimationRig,
     &'a Rotation,
     Option<&'a ActivePosture>,
@@ -25,7 +26,7 @@ type LocomotionRig<'a> = (
 
 pub(crate) fn update_locomotion(
     time: Res<Time>,
-    mut rigs: Query<LocomotionRig>,
+    mut rigs: Query<MovingRig>,
     mut players: Query<&mut AnimationPlayer>,
 ) {
     let delta = time.delta_secs();
@@ -107,12 +108,22 @@ fn drive_moving(
     moving: f32,
     delta: f32,
 ) {
+    let (nodes, stride_speeds) = match &rig.locomotion {
+        LocomotionRig::Directional {
+            nodes,
+            stride_speeds,
+        } => (*nodes, *stride_speeds),
+        LocomotionRig::Bands(bands) => {
+            drive_bands(player, bands, speed, moving);
+            return;
+        }
+    };
     let directions = directional_weights(rig.local_velocity);
     let gaited = blend_gaits(&mut rig.gaits, gait, delta);
-    let base_rate = playback_rate(speed, &directions, &rig.stride_speeds);
+    let base_rate = playback_rate(speed, &directions, &stride_speeds);
     drive_directional(
         player,
-        rig.locomotion,
+        nodes,
         &directions,
         moving * (1.0 - gaited),
         base_rate,
