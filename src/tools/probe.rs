@@ -134,7 +134,12 @@ fn script(name: &str) -> Option<Script> {
                 (11.0, Step::Hold(Controls::default())),
             ],
             stand(12.0, Vec3::new(-2.0, 0.0, -8.0), 0.0).to_vec(),
-            vec![(12.5, Step::Hold(forward(false)))],
+            vec![
+                (12.5, Step::Hold(forward(false))),
+                (13.4, Step::Shot("stairs_climb")),
+                (14.2, Step::Hold(Controls::default())),
+                (14.9, Step::Shot("stairs_top")),
+            ],
             stand(15.0, Vec3::new(2.0, 0.0, -8.0), 0.0).to_vec(),
             vec![(15.5, Step::Hold(forward(false)))],
             stand(18.0, Vec3::new(30.0, 0.0, -4.0), 0.0).to_vec(),
@@ -143,6 +148,22 @@ fn script(name: &str) -> Option<Script> {
             vec![(22.5, Step::Hold(forward(false))), (26.0, Step::Quit)],
         ]
         .concat(),
+        "gaits" => vec![
+            (2.0, Step::Look(-90.0, 5.0)),
+            (2.1, Step::Hold(toward(Vec2::Y * 0.4, false))),
+            (4.0, Step::Shot("walk")),
+            (4.1, Step::Hold(forward(false))),
+            (6.0, Step::Shot("jog")),
+            (6.1, Step::Hold(forward(true))),
+            (8.0, Step::Shot("sprint")),
+            (8.1, Step::Jump),
+            (8.35, Step::Shot("jump_rise")),
+            (8.75, Step::Shot("jump_fall")),
+            (9.2, Step::Shot("jump_land")),
+            (9.3, Step::Hold(Controls::default())),
+            (10.5, Step::Shot("stopped")),
+            (10.6, Step::Quit),
+        ],
         _ => return None,
     };
     Some(steps)
