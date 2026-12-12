@@ -3,7 +3,8 @@
 //! [`movement`] turns a [`MovementInput`](movement::MovementInput) into velocity at once
 //! (speed by direction relative to facing, traction, locks), or [`momentum`] does it with
 //! weight for bodies that go where they face; [`facing`] turns plain bodies toward where they
-//! move; [`ground`] rides the capsule at a fixed height over the ground with slope handling.
+//! move; [`ground`] rides the capsule at a fixed height over the ground with slope handling;
+//! and [`jump`] launches bodies with buffering and coyote time.
 //!
 //! Everything runs in [`CharacterControllerSystems`] in `Update`, chained by
 //! [`ControllerStep`].
@@ -12,6 +13,7 @@
 
 pub mod facing;
 pub mod ground;
+pub mod jump;
 pub mod momentum;
 pub mod movement;
 
@@ -32,7 +34,7 @@ pub enum ControllerStep {
     Jump,
 }
 
-/// Adds movement, momentum, facing and ground following.
+/// Adds movement, momentum, facing, ground following and jumping.
 pub struct CharacterControllerPlugin;
 
 impl Plugin for CharacterControllerPlugin {
@@ -52,6 +54,7 @@ impl Plugin for CharacterControllerPlugin {
             momentum::MomentumPlugin,
             facing::FacingPlugin,
             ground::GroundPlugin,
+            jump::JumpPlugin,
         ));
     }
 }
@@ -60,6 +63,7 @@ impl Plugin for CharacterControllerPlugin {
 pub mod prelude {
     pub use crate::facing::FaceMovement;
     pub use crate::ground::{GroundFollow, GroundRelease, Grounded, Landed};
+    pub use crate::jump::{Jump, JumpPressed, JumpState, Jumped};
     pub use crate::momentum::{Momentum, Stride};
     pub use crate::movement::{CharacterMovement, MovementInput, MovementLock, Traction, slide};
     pub use crate::{CharacterControllerPlugin, CharacterControllerSystems, ControllerStep};
