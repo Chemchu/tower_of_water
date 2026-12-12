@@ -1,7 +1,10 @@
-//! Feedback on the player's motion: the camera shakes on hard landings and widens its view
-//! while sprinting. Builds on the controller's `Landed` event, the player's `Momentum` and the
+//! Feedback on the player's motion: the camera shakes and gamepads rumble on hard landings,
+//! and the camera widens its view while sprinting. Builds on the controller's `Landed` event, the player's `Momentum` and the
 //! orbit camera.
 
+use std::time::Duration;
+
+use bevy::input::gamepad::{GamepadRumbleIntensity, GamepadRumbleRequest};
 use bevy::prelude::*;
 use character_controller::prelude::*;
 use orbit_camera::prelude::*;
@@ -12,6 +15,7 @@ use crate::base::roles::Player;
 const SOFT_LANDING_SPEED: f32 = 7.0;
 const HARD_LANDING_SPEED: f32 = 16.0;
 const MAX_LANDING_TRAUMA: f32 = 0.6;
+const LANDING_RUMBLE: Duration = Duration::from_millis(180);
 const SPRINT_WIDENING: f32 = 0.1;
 const WIDENING_RATE: f32 = 4.0;
 
@@ -40,15 +44,32 @@ fn sprint_widening(speed: f32) -> f32 {
     share.clamp(0.0, 1.0) * SPRINT_WIDENING
 }
 
-/// Shakes the camera when the player lands hard; triggered by `Landed`, emits `ShakeCamera`.
-fn shake_on_landing(landed: On<Landed>, players: Query<(), With<Player>>, mut commands: Commands) {
+/// Shakes the camera and rumbles every gamepad when the player lands hard; triggered by
+/// `Landed`, emits `ShakeCamera` and `GamepadRumbleRequest`.
+fn shake_on_landing(
+    landed: On<Landed>,
+    players: Query<(), With<Player>>,
+    gamepads: Query<Entity, With<Gamepad>>,
+    mut rumble: MessageWriter<GamepadRumbleRequest>,
+    mut commands: Commands,
+) {
     if !players.contains(landed.entity) {
         return;
     }
     let trauma = landing_trauma(landed.fall_speed);
-    if trauma > 0.0 {
-        commands.trigger(ShakeCamera { trauma });
+    if trauma <= 0.0 {
+        return;
     }
+    commands.trigger(ShakeCamera { trauma });
+    let strength = trauma / MAX_LANDING_TRAUMA;
+    rumble.write_batch(gamepads.iter().map(|gamepad| GamepadRumbleRequest::Add {
+        duration: LANDING_RUMBLE,
+        intensity: GamepadRumbleIntensity {
+            strong_motor: strength,
+            weak_motor: strength,
+        },
+        gamepad,
+    }));
 }
 
 /// Eases the camera's widening toward the player's sprint widening, every frame.
