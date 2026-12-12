@@ -18,6 +18,7 @@ TW_PROBE=tour cargo run           # scripted run: screenshots in target/probe_to
 TW_PROBE=moves cargo run          # acceleration, sprint reversal, ledge jump, stairs and ramps, logged
 TW_PROBE=gaits cargo run          # walk, jog, sprint and jump screenshots
 TW_PROBE=drop cargo run           # walk off the tower top; landing and shake logged
+TW_PROBE=feet cargo run           # close side shots of foot IK on stairs, a ledge edge and a ramp
 ```
 
 Pre-commit hooks run `clippy` and `rustfmt`.

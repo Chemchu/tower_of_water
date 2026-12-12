@@ -55,6 +55,9 @@ pub enum Step {
     Look(f32, f32),
     /// Presses jump for one frame.
     Jump,
+    /// Brings the camera this close and its pivot to this height above the body's centre,
+    /// indoors and out, in metres.
+    Zoom(f32, f32),
     /// Saves a screenshot under this name.
     Shot(&'static str),
     /// Ends the run.
@@ -169,6 +172,47 @@ fn script(name: &str) -> Option<Script> {
             (10.5, Step::Shot("stopped")),
             (10.6, Step::Quit),
         ],
+        "feet" => vec![
+            (0.5, Step::Zoom(2.4, -0.7)),
+            (1.0, Step::Teleport(Vec3::new(-2.0, 2.0, -13.4))),
+            (1.1, Step::Look(180.0, 10.0)),
+            (1.2, Step::Hold(toward(Vec2::Y * 0.3, false))),
+            (1.62, Step::Hold(Controls::default())),
+            (1.7, Step::Look(-90.0, 10.0)),
+            (3.0, Step::Shot("edge")),
+            (3.1, Step::Hold(toward(Vec2::new(0.3, 0.0), false))),
+            (3.5, Step::Shot("down_1")),
+            (3.8, Step::Shot("down_2")),
+            (4.1, Step::Shot("down_3")),
+            (4.4, Step::Shot("down_4")),
+            (4.5, Step::Hold(Controls::default())),
+            (5.8, Step::Shot("mid_stand")),
+            (5.9, Step::Hold(toward(Vec2::new(-0.3, 0.0), false))),
+            (6.3, Step::Shot("up_1")),
+            (6.6, Step::Shot("up_2")),
+            (6.9, Step::Shot("up_3")),
+            (7.0, Step::Hold(Controls::default())),
+            (8.3, Step::Shot("up_stand")),
+            (8.4, Step::Teleport(Vec3::new(0.5, 1.0, 10.0))),
+            (8.5, Step::Look(-90.0, 10.0)),
+            (8.6, Step::Hold(toward(Vec2::Y * 0.3, false))),
+            (8.85, Step::Hold(Controls::default())),
+            (9.0, Step::Look(0.0, 10.0)),
+            (10.3, Step::Shot("ledge_facing")),
+            (10.4, Step::Teleport(Vec3::new(0.95, 1.0, 9.6))),
+            (10.5, Step::Look(180.0, 10.0)),
+            (10.6, Step::Hold(toward(Vec2::Y * 0.3, false))),
+            (10.8, Step::Hold(Controls::default())),
+            (10.9, Step::Look(-90.0, 15.0)),
+            (12.2, Step::Shot("ledge_along")),
+            (12.3, Step::Teleport(Vec3::new(24.0, 1.3, -8.0))),
+            (12.4, Step::Look(0.0, 10.0)),
+            (12.5, Step::Hold(toward(Vec2::Y * 0.3, false))),
+            (12.8, Step::Hold(Controls::default())),
+            (12.9, Step::Look(-90.0, 10.0)),
+            (14.2, Step::Shot("ramp")),
+            (14.3, Step::Quit),
+        ],
         "drop" => vec![
             (2.0, Step::Teleport(Vec3::new(-30.0, 11.1, -50.0))),
             (2.1, Step::Look(-90.0, 15.0)),
@@ -187,7 +231,7 @@ fn drive(
     mut probe: ResMut<Probe>,
     mut controls: ResMut<Controls>,
     mut players: Query<(&mut Position, &mut LinearVelocity), With<Player>>,
-    mut cameras: Query<&mut OrbitCamera>,
+    mut cameras: Query<(&mut OrbitCamera, Option<&mut Surroundings>)>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -204,17 +248,29 @@ fn drive(
                     position.0 = point + Vec3::Y * crate::humanoid::character::STANDING_HEIGHT;
                     velocity.0 = Vec3::ZERO;
                 }
-                for mut camera in &mut cameras {
+                for (mut camera, _) in &mut cameras {
                     camera.pivot = point + Vec3::Y * camera.profile.pivot_height;
                 }
             }
             Step::Look(yaw, pitch) => {
-                for mut camera in &mut cameras {
+                for (mut camera, _) in &mut cameras {
                     camera.yaw = yaw.to_radians();
                     camera.pitch = pitch.to_radians();
                 }
             }
             Step::Jump => probe.jump = true,
+            Step::Zoom(distance, pivot_height) => {
+                for (_, surroundings) in &mut cameras {
+                    let Some(mut surroundings) = surroundings else {
+                        continue;
+                    };
+                    let surroundings = &mut *surroundings;
+                    for profile in [&mut surroundings.outdoor, &mut surroundings.indoor] {
+                        profile.distance = distance;
+                        profile.pivot_height = pivot_height;
+                    }
+                }
+            }
             Step::Shot(shot) => {
                 let path = format!("target/probe_{}_{shot}.png", probe.name);
                 info!("probe shot {path}");
