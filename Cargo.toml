@@ -24,6 +24,7 @@ character_anim = { path = "crates/character_anim" }
 character_controller = { path = "crates/character_controller" }
 ik = { path = "crates/ik" }
 motion_math = { path = "crates/motion_math" }
+orbit_camera = { path = "crates/orbit_camera" }
 
 [dependencies]
 avian3d.workspace = true
