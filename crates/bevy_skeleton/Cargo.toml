@@ -1,0 +1,11 @@
+[package]
+name = "bevy_skeleton"
+version.workspace = true
+edition.workspace = true
+description = "Bone hierarchy helpers: find a named descendant, compute a world transform from local ones mid-frame."
+
+[dependencies]
+bevy.workspace = true
+
+[lints]
+workspace = true

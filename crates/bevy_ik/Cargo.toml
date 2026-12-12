@@ -1,0 +1,13 @@
+[package]
+name = "bevy_ik"
+version.workspace = true
+edition.workspace = true
+description = "Bevy integration for the ik crate: solves bone chains after animation sampling."
+
+[dependencies]
+bevy.workspace = true
+bevy_skeleton.workspace = true
+ik.workspace = true
+
+[lints]
+workspace = true
