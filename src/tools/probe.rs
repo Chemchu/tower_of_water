@@ -39,7 +39,8 @@ impl Plugin for ProbePlugin {
         .add_systems(PreUpdate, drive.after(ControlsSystems))
         .add_systems(Last, log_player)
         .add_observer(log_jump)
-        .add_observer(log_landing);
+        .add_observer(log_landing)
+        .add_observer(log_shake);
     }
 }
 
@@ -165,6 +166,13 @@ fn script(name: &str) -> Option<Script> {
             (10.5, Step::Shot("stopped")),
             (10.6, Step::Quit),
         ],
+        "drop" => vec![
+            (2.0, Step::Teleport(Vec3::new(-30.0, 11.1, -50.0))),
+            (2.1, Step::Look(-90.0, 15.0)),
+            (3.0, Step::Hold(forward(false))),
+            (4.5, Step::Hold(Controls::default())),
+            (6.0, Step::Quit),
+        ],
         _ => return None,
     };
     Some(steps)
@@ -238,6 +246,14 @@ fn log_landing(landed: On<Landed>, probe: Res<Probe>) {
     info!(
         "probe t={:.2} landed at {:.2} m/s",
         probe.elapsed, landed.fall_speed
+    );
+}
+
+/// Logs every camera shake and its trauma.
+fn log_shake(shake: On<ShakeCamera>, probe: Res<Probe>) {
+    info!(
+        "probe t={:.2} shake trauma={:.2}",
+        probe.elapsed, shake.trauma
     );
 }
 

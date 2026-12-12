@@ -16,6 +16,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 TW_PROBE=tour cargo run           # scripted run: screenshots in target/probe_tour_*.png, `probe t=` log lines
 TW_PROBE=moves cargo run          # acceleration, sprint reversal, ledge jump, stairs and ramps, logged
+TW_PROBE=gaits cargo run          # walk, jog, sprint and jump screenshots
+TW_PROBE=drop cargo run           # walk off the tower top; landing and shake logged
 ```
 
 Pre-commit hooks run `clippy` and `rustfmt`.
