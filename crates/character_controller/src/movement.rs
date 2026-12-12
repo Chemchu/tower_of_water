@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use motion_math::smoothing;
 
-use crate::CharacterControllerSystems;
+use crate::ControllerStep;
 
 const GRIP_RATE: f32 = 30.0;
 const COAST_SHARE: f32 = 0.2;
@@ -20,7 +20,7 @@ impl Plugin for MovementPlugin {
             Update,
             (tick_movement_locks, apply_movement)
                 .chain()
-                .in_set(CharacterControllerSystems),
+                .in_set(ControllerStep::Move),
         );
     }
 }
@@ -137,6 +137,7 @@ impl MovementLock {
     }
 }
 
+/// Counts every movement lock down.
 fn tick_movement_locks(time: Res<Time>, mut locks: Query<&mut MovementLock>) {
     for mut lock in &mut locks {
         if *lock != MovementLock::default() {
@@ -174,6 +175,7 @@ type Mover<'a> = (
     &'a mut LinearVelocity,
 );
 
+/// The horizontal velocity input asks for, after traction.
 fn walking_velocity(
     movement: &CharacterMovement,
     input: &MovementInput,

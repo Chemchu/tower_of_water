@@ -3,12 +3,12 @@
 A character controller for Bevy and Avian, on a dynamic capsule with locked rotation.
 
 - `movement`: `MovementInput` (the wanted direction) becomes velocity through `CharacterMovement` (speed, strafe and backpedal shares, a speed scale). `Traction` makes ice slippery; `MovementLock` holds input still, drives a lunge or freezes the facing.
-- `ground`: `GroundFollow` rides the capsule at a fixed height over the ground with a shape cast, following slopes; `Grounded` reports what was found.
+- `ground`: `GroundFollow` rides the capsule at a fixed height over the ground with a shape cast, following slopes; `Grounded` reports what was found. `GroundRelease` ignores the ground while a body takes off; `Landed { fall_speed }` fires on touchdown.
 - `facing`: `FaceMovement` turns the body toward its input.
 
 ## Systems
 
-`CharacterControllerPlugin` puts everything in `CharacterControllerSystems` in `Update`. Write `MovementInput` before the set; read velocities and `Grounded` after it.
+`CharacterControllerPlugin` puts everything in `CharacterControllerSystems` in `Update`, chained as `ControllerStep::Move` → `Ground` → `Jump`. Write `MovementInput` before the set; read velocities and `Grounded` after it.
 
 ## Example
 

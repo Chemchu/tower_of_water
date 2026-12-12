@@ -1,10 +1,12 @@
 //! Riding a capsule at a fixed height over the ground: a shape cast finds the ground, and
-//! the vertical velocity closes the gap, following slopes up to a maximum angle.
+//! the vertical velocity closes the gap, following slopes up to a maximum angle. A
+//! [`GroundRelease`] lets the body leave the ground (a jump), and touching down again
+//! triggers [`Landed`].
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
-use crate::CharacterControllerSystems;
+use crate::ControllerStep;
 
 const SURFACE_LIFT: f32 = 0.05;
 const SURFACE_INSET: f32 = 0.01;
@@ -15,7 +17,12 @@ pub struct GroundPlugin;
 
 impl Plugin for GroundPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, follow_ground.in_set(CharacterControllerSystems));
+        app.add_systems(
+            Update,
+            (tick_releases, follow_ground)
+                .chain()
+                .in_set(ControllerStep::Ground),
+        );
     }
 }
 
@@ -32,7 +39,7 @@ impl Plugin for GroundPlugin {
 /// }
 /// ```
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
-#[require(Grounded, GravityScale)]
+#[require(Grounded, GroundRelease, GravityScale)]
 pub struct GroundFollow {
     /// Height of the body's origin above the ground, in metres.
     pub ride_height: f32,
@@ -85,6 +92,7 @@ impl GroundFollow {
         )
     }
 
+    /// How far the probe sphere travels down.
     fn reach(&self) -> f32 {
         (self.ride_height + self.snap_distance - self.probe_radius).max(0.0)
     }
@@ -116,9 +124,48 @@ pub struct Grounded {
     pub normal: Vec3,
 }
 
+/// Lets the body leave the ground: while it lasts the ground is ignored, and it lasts at
+/// least its time and for as long as the body still rises.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq)]
+pub struct GroundRelease {
+    remaining: f32,
+    rising: bool,
+}
+
+impl GroundRelease {
+    /// Ignores the ground for at least `seconds`, and then until the body stops rising.
+    pub fn release_for(&mut self, seconds: f32) {
+        self.remaining = self.remaining.max(seconds);
+        self.rising = true;
+    }
+
+    /// Whether the ground is ignored now, for a body moving up at `vertical_speed`.
+    pub fn is_active(&self, vertical_speed: f32) -> bool {
+        self.remaining > 0.0 || (self.rising && vertical_speed > 0.0)
+    }
+
+    /// Counts the release down and ends it once the body falls after its time is up.
+    fn tick(&mut self, delta: f32, vertical_speed: f32) {
+        self.remaining = (self.remaining - delta).max(0.0);
+        if self.remaining <= 0.0 && vertical_speed <= 0.0 {
+            self.rising = false;
+        }
+    }
+}
+
+/// Triggered on a [`GroundFollow`] body the frame it touches the ground again.
+#[derive(EntityEvent, Debug, Clone, Copy, PartialEq)]
+pub struct Landed {
+    /// The body that landed.
+    pub entity: Entity,
+    /// How fast it was falling, in metres per second (positive down).
+    pub fall_speed: f32,
+}
+
 type GroundBody = (
     Entity,
     &'static GroundFollow,
+    &'static GroundRelease,
     &'static Position,
     &'static mut LinearVelocity,
     &'static mut GravityScale,
@@ -126,6 +173,8 @@ type GroundBody = (
     Option<&'static CollisionLayers>,
 );
 
+/// The ground under a sphere cast down from `position`, if it is walkable and supports the
+/// body.
 fn sphere_ground(
     spatial: &SpatialQuery,
     filter: &SpatialQueryFilter,
@@ -157,6 +206,7 @@ fn sphere_ground(
     (normal.y >= walkable).then_some((hit.point1.y, normal))
 }
 
+/// The walkable ground straight below `position`, for edges the sphere slips past.
 fn ray_ground(
     spatial: &SpatialQuery,
     filter: &SpatialQueryFilter,
@@ -170,9 +220,12 @@ fn ray_ground(
         .map(|hit| (position.y - hit.distance, hit.normal))
 }
 
+/// Sets the vertical speed that holds the body at its ride height, or lets it fall; on the
+/// frame it walks off an edge it stops any rise from the slope it left.
 fn ride(
     settings: &GroundFollow,
     grounded: &Grounded,
+    was_on_ground: bool,
     position: Vec3,
     velocity: &mut LinearVelocity,
     gravity: &mut GravityScale,
@@ -187,19 +240,38 @@ fn ride(
         );
     } else {
         gravity.0 = 1.0;
-        velocity.y = velocity.y.min(0.0);
+        if was_on_ground {
+            velocity.y = velocity.y.min(0.0);
+        }
     }
 }
 
-fn follow_ground(spatial: SpatialQuery, mut bodies: Query<GroundBody>) {
-    for (entity, settings, position, mut velocity, mut gravity, mut grounded, layers) in &mut bodies
+/// Counts every ground release down.
+fn tick_releases(time: Res<Time>, mut bodies: Query<(&mut GroundRelease, &LinearVelocity)>) {
+    for (mut release, velocity) in &mut bodies {
+        if *release != GroundRelease::default() {
+            release.tick(time.delta_secs(), velocity.y);
+        }
+    }
+}
+
+/// Probes the ground under each body, rides it at its height and triggers [`Landed`] on
+/// touchdown.
+fn follow_ground(spatial: SpatialQuery, mut bodies: Query<GroundBody>, mut commands: Commands) {
+    for (entity, settings, release, position, mut velocity, mut gravity, mut grounded, layers) in
+        &mut bodies
     {
+        let was_on_ground = grounded.on_ground;
         let mask = layers.map_or(settings.ground_layers, |layers| {
             LayerMask(layers.filters.0 & settings.ground_layers.0)
         });
         let filter = SpatialQueryFilter::from_excluded_entities([entity]).with_mask(mask);
-        let ground = sphere_ground(&spatial, &filter, settings, position.0)
-            .or_else(|| ray_ground(&spatial, &filter, settings, position.0));
+        let ground = if release.is_active(velocity.y) {
+            None
+        } else {
+            sphere_ground(&spatial, &filter, settings, position.0)
+                .or_else(|| ray_ground(&spatial, &filter, settings, position.0))
+        };
         *grounded = match ground {
             Some((height, normal)) => Grounded {
                 on_ground: true,
@@ -212,10 +284,24 @@ fn follow_ground(spatial: SpatialQuery, mut bodies: Query<GroundBody>) {
                 normal: Vec3::Y,
             },
         };
-        ride(settings, &grounded, position.0, &mut velocity, &mut gravity);
+        if grounded.on_ground && !was_on_ground {
+            commands.trigger(Landed {
+                entity,
+                fall_speed: (-velocity.y).max(0.0),
+            });
+        }
+        ride(
+            settings,
+            &grounded,
+            was_on_ground,
+            position.0,
+            &mut velocity,
+            &mut gravity,
+        );
     }
 }
 
+/// The normal of the surface just beside a contact, to tell a step's top from its edge.
 fn surface_normal(
     spatial: &SpatialQuery,
     filter: &SpatialQueryFilter,
@@ -274,6 +360,30 @@ mod tests {
             follow.vertical_speed_on_slope(0.05, Vec3::Y, Vec2::new(6.0, 0.0)),
             follow.vertical_speed(0.05)
         );
+    }
+
+    #[test]
+    fn a_release_lasts_its_time_then_until_the_body_falls() {
+        let mut release = GroundRelease::default();
+        release.release_for(0.1);
+
+        release.tick(0.2, 3.0);
+        let still_rising = release.is_active(3.0);
+        release.tick(0.016, -0.1);
+        let falling = release.is_active(-0.1);
+
+        assert!(still_rising);
+        assert!(!falling);
+    }
+
+    #[test]
+    fn a_release_holds_its_minimum_time_even_without_rising() {
+        let mut release = GroundRelease::default();
+        release.release_for(0.1);
+
+        release.tick(0.05, -1.0);
+
+        assert!(release.is_active(-1.0));
     }
 
     #[test]

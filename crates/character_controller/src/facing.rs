@@ -4,7 +4,7 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 use motion_math::{smoothing, yaw_of_direction};
 
-use crate::CharacterControllerSystems;
+use crate::ControllerStep;
 use crate::movement::MovementInput;
 use crate::movement::MovementLock;
 
@@ -15,7 +15,7 @@ pub struct FacingPlugin;
 
 impl Plugin for FacingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, face_movement.in_set(CharacterControllerSystems));
+        app.add_systems(Update, face_movement.in_set(ControllerStep::Move));
     }
 }
 
@@ -43,6 +43,7 @@ pub fn turn_towards(current: Quat, target: Quat, turn_rate: f32, delta: f32) -> 
     current.slerp(target, smoothing(turn_rate, delta))
 }
 
+/// Turns each [`FaceMovement`] body toward its input unless its facing is locked.
 fn face_movement(
     time: Res<Time>,
     mut bodies: Query<(
