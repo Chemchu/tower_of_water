@@ -1,0 +1,7 @@
+/target
+.devenv
+.devenv.flake.nix
+.pre-commit-config.yaml
+.direnv
+art/*.zip
+/.claude/
