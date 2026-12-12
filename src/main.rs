@@ -6,6 +6,7 @@
 //! 2. [`world`] — light, sky and the level geometry
 //! 3. [`humanoid`] — the character model, body and animation
 //! 4. [`actors`] — the player
+//! 5. [`presentation`] — the camera
 //!
 //! Workspace crate plugins come first, from [`crate_plugins`].
 
@@ -13,6 +14,7 @@ mod actors;
 mod base;
 mod crate_plugins;
 mod humanoid;
+mod presentation;
 mod world;
 
 use bevy::prelude::*;
@@ -32,6 +34,7 @@ fn main() {
             world::WorldPlugins,
             humanoid::HumanoidPlugins,
             actors::ActorsPlugins,
+            presentation::PresentationPlugins,
         ))
         .run();
 }
