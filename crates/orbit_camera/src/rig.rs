@@ -3,6 +3,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
+use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
 
 use crate::OrbitStep;
@@ -118,6 +119,39 @@ pub struct OrbitCamera {
     pub distance: f32,
     /// Extra field of view on top of the profile's, in radians; for speed effects.
     pub fov_widening: f32,
+    /// How the pivot leads a moving target.
+    pub look_ahead: LookAhead,
+    /// How far the pivot leads the target now, horizontally.
+    pub lead: Vec3,
+}
+
+/// How far ahead of a moving target the pivot sits, so more of the way ahead is in view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LookAhead {
+    /// Seconds of the target's horizontal velocity to lead by.
+    pub time: f32,
+    /// Longest lead, in metres.
+    pub max: f32,
+    /// How fast the lead follows changes of velocity, per second.
+    pub rate: f32,
+}
+
+impl Default for LookAhead {
+    fn default() -> Self {
+        Self {
+            time: 0.25,
+            max: 1.2,
+            rate: 3.0,
+        }
+    }
+}
+
+impl LookAhead {
+    /// The lead wanted for a target moving at `velocity`: horizontal only, capped.
+    pub fn lead(&self, velocity: Vec3) -> Vec3 {
+        let horizontal = Vec3::new(velocity.x, 0.0, velocity.z);
+        (horizontal * self.time).clamp_length_max(self.max)
+    }
 }
 
 impl Default for OrbitCamera {
@@ -132,6 +166,8 @@ impl Default for OrbitCamera {
             pivot: Vec3::ZERO,
             distance: CameraProfile::default().distance,
             fov_widening: 0.0,
+            look_ahead: LookAhead::default(),
+            lead: Vec3::ZERO,
         }
     }
 }
@@ -204,15 +240,24 @@ fn turn(time: Res<Time<Real>>, mut cameras: Query<(&mut OrbitCamera, &OrbitInput
     }
 }
 
-/// Moves each camera's pivot toward the target, faster sideways than vertically.
+/// The target's place and velocity.
+type FollowedTarget<'a> = (&'a Transform, Option<&'a LinearVelocity>);
+
+/// Moves each pivot toward the target, led ahead of its motion: quickly sideways, slowly up
+/// and down.
 fn follow(
     time: Res<Time>,
-    target: Single<&Transform, (With<OrbitTarget>, Without<OrbitCamera>)>,
+    target: Single<FollowedTarget, (With<OrbitTarget>, Without<OrbitCamera>)>,
     mut cameras: Query<&mut OrbitCamera>,
 ) {
     let delta = time.delta_secs();
+    let (transform, velocity) = *target;
+    let velocity = velocity.map_or(Vec3::ZERO, |velocity| velocity.0);
     for mut camera in &mut cameras {
-        let wanted = target.translation + Vec3::Y * camera.profile.pivot_height;
+        let lead = camera.look_ahead.lead(velocity);
+        let rate = camera.look_ahead.rate;
+        camera.lead.smooth_nudge(&lead, rate, delta);
+        let wanted = transform.translation + Vec3::Y * camera.profile.pivot_height + camera.lead;
         let mut pivot = camera.pivot;
         pivot
             .x
@@ -257,6 +302,22 @@ fn fit_fov(mut cameras: Query<(&OrbitCamera, &mut Projection)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lead_ignores_vertical_motion() {
+        let lead = LookAhead::default().lead(Vec3::new(0.0, 8.0, 0.0));
+
+        assert_eq!(lead, Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_fast_target_is_led_no_further_than_the_cap() {
+        let look_ahead = LookAhead::default();
+
+        let lead = look_ahead.lead(Vec3::new(20.0, 0.0, 0.0));
+
+        assert!((lead.length() - look_ahead.max).abs() < 1e-5);
+    }
 
     fn camera() -> OrbitCamera {
         OrbitCamera::behind(Vec3::ZERO, 0.0)

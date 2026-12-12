@@ -20,7 +20,7 @@ use bevy::transform::TransformSystems;
 
 pub use collision::CameraCollision;
 pub use recenter::Recenter;
-pub use rig::{CameraProfile, LookSettings, OrbitCamera, OrbitInput, OrbitTarget};
+pub use rig::{CameraProfile, LookAhead, LookSettings, OrbitCamera, OrbitInput, OrbitTarget};
 pub use shake::{CameraShake, ShakeCamera};
 pub use surroundings::Surroundings;
 
@@ -82,8 +82,8 @@ impl Plugin for OrbitCameraPlugin {
 /// The types most users need.
 pub mod prelude {
     pub use crate::{
-        CameraCollision, CameraProfile, CameraShake, LookSettings, OrbitCamera, OrbitCameraPlugin,
-        OrbitCameraSystems, OrbitInput, OrbitStep, OrbitTarget, Recenter, ShakeCamera,
-        Surroundings,
+        CameraCollision, CameraProfile, CameraShake, LookAhead, LookSettings, OrbitCamera,
+        OrbitCameraPlugin, OrbitCameraSystems, OrbitInput, OrbitStep, OrbitTarget, Recenter,
+        ShakeCamera, Surroundings,
     };
 }

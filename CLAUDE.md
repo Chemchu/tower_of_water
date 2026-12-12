@@ -37,7 +37,7 @@ Reusable systems live in workspace crates under `crates/`; the game is `src/`. `
 - `bevy_skeleton` — `BoneIndex` / `Bones` name lookups.
 - `character_controller` — a dynamic capsule riding over the ground (`GroundFollow`, `Grounded`), `CharacterMovement`, `MovementInput`, `MovementLock`, `Traction`, `FaceMovement`, `Momentum` (weighty speed and turning), `Jump` (buffer, coyote time, heavier fall), `GroundRelease`, `Landed`/`Jumped` events. Ground probes start at feet + `max_step`; slopes steeper than `max_slope` block movement into them. Runs in `CharacterControllerSystems` (`Update`), chained by `ControllerStep` (Move → Ground → Jump).
 - `character_anim` — glTF rigs, locomotion, actions by claims (`Want`), air clips, foot IK. Every pose comes from a clip; the only bones moved in code are the feet (foot IK).
-- `orbit_camera` — `OrbitCamera` (yaw, pitch, `CameraProfile`, trailing pivot), `OrbitInput`, `OrbitTarget`, `CameraCollision` (sphere cast, fast in, slow out), `Recenter` (idle drift, button swing), `Surroundings` (ceiling and wall rays blend an outdoor and an indoor `CameraProfile`), `CameraShake` / `ShakeCamera`. Runs in `OrbitCameraSystems` (`PostUpdate`), chained by `OrbitStep`.
+- `orbit_camera` — `OrbitCamera` (yaw, pitch, `CameraProfile`, trailing pivot led by `LookAhead`), `OrbitInput`, `OrbitTarget`, `CameraCollision` (sphere cast, fast in, slow out), `Recenter` (idle drift, button swing), `Surroundings` (ceiling and wall rays blend an outdoor and an indoor `CameraProfile`), `CameraShake` / `ShakeCamera`. Runs in `OrbitCameraSystems` (`PostUpdate`), chained by `OrbitStep`.
 
 ### Game crate (`src/`), bottom layer first
 
