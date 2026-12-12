@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Tower of Water is a third-person exploration game on Bevy 0.20 with avian3d 0.8 physics, Rust edition 2024. The target feel is Shadow of the Colossus and Breath of the Wild: a character that walks, jogs, runs and jumps with weight, and an orbit camera that never clips and adapts between open fields and interiors. There are no guns or grenades.
+
+Many crates were copied from the sibling project `../round_battler` and are now owned here; they may diverge.
+
+## Environment and Commands
+
+The dev shell is defined with devenv (`devenv.nix`): Rust toolchain, Vulkan/Wayland/X11/ALSA runtime libraries via `LD_LIBRARY_PATH`, linking with `mold`. Run cargo inside it (`devenv shell -- cargo …`).
+
+```bash
+cargo run                         # play (Esc pauses and frees the cursor, click resumes)
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+TW_PROBE=tour cargo run           # scripted run: screenshots in target/probe_tour_*.png, `probe t=` log lines
+```
+
+Pre-commit hooks run `clippy` and `rustfmt`.
+
+## Commits
+
+Claude may commit but never pushes. Messages are `feat|fix|chore|refactor: message`, with no Co-Authored-By trailer. Prefer many small commits that each build.
+
+## Architecture
+
+Reusable systems live in workspace crates under `crates/`; the game is `src/`. `main.rs` only composes plugins. Workspace crate plugins are added once, from `crate_plugins::CratePlugins`. Structure rules (plugin per file, layers, observers vs systems, docs) are in `.claude/rules/rust/bevy-structure.md`.
+
+### Workspace crates
+
+- `motion_math` — `decay`, `smoothing`, angle helpers.
+- `ik` → `bevy_ik` — two-bone and FABRIK solvers; used only for foot IK.
+- `bevy_skeleton` — `BoneIndex` / `Bones` name lookups.
+- `character_controller` — a dynamic capsule riding over the ground (`GroundFollow`, `Grounded`), `CharacterMovement`, `MovementInput`, `MovementLock`, `Traction`, `FaceMovement`. Runs in `CharacterControllerSystems` (`Update`).
+- `character_anim` — glTF rigs, locomotion, actions by claims (`Want`), air clips, foot IK. Every pose comes from a clip; the only bones moved in code are the feet (foot IK).
+- `orbit_camera` — `OrbitCamera` (yaw, pitch, `CameraProfile`, trailing pivot), `OrbitInput`, `OrbitTarget`, `CameraShake` / `ShakeCamera`. Runs in `OrbitCameraSystems` (`PostUpdate`), chained by `OrbitStep`.
+
+### Game crate (`src/`), bottom layer first
+
+- `base/` — `pause` (`Pause` state: virtual time stops, cursor freed), `physics` (`GameLayer`), `controls/` (every input on `bevy_enhanced_input`, read into the `Controls` snapshot in `ControlsSystems`; rebind via `ControlBindings`; gamepad defaults follow BotW: North jumps, South sprints, ZL recentres), `roles::Player`.
+- `world/` — `environment` (sky, sun, ambient), `greybox/` (the test level: plain and hills, ramps of 10–50°, stairs with 15/25/35 cm steps, ledges, pillars, an alley, a house with a low back room, a spiral tower).
+- `humanoid/` — `character/` (capsule body, the UAL1 Standard mannequin and its clips, the controller/animation bridge).
+- `actors/` — `player/` (spawn, camera-relative steering).
+- `presentation/` — `camera` (spawns the orbit camera, feeds it `Controls`, fog).
+- `tools/` — `probe` (`TW_PROBE` scripts).
+
+## Assets
+
+`assets/models/ual1_standard.glb` is Quaternius' Universal Animation Library (Standard, CC0), extracted from `art/Universal Animation Library[Standard].zip` (`Unreal-Godot/UAL1_Standard.glb`). Its locomotion is forward-only; measured root speeds: `Walk_Loop` 0.98 m/s, `Jog_Fwd_Loop` 5.36 m/s, `Sprint_Loop` 8.25 m/s. `Jump_Start` is a 1.33 s wind-up.
+
+## Conventions
+
+- No code comments (`//`). Every function gets a short `///` doc; modules a `//!` header.
+- Gameplay numbers are named constants next to the code that uses them.
+- IK is only for feet. Never fake a missing animation by moving bones in code.
