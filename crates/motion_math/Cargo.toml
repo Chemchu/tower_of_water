@@ -1,0 +1,11 @@
+[package]
+name = "motion_math"
+version.workspace = true
+edition.workspace = true
+description = "Small engine-agnostic helpers for motion: frame-rate independent smoothing, angle wrapping, yaw and pitch."
+
+[dependencies]
+glam.workspace = true
+
+[lints]
+workspace = true
