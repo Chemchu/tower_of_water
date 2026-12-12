@@ -1,0 +1,15 @@
+[package]
+name = "character_anim"
+version.workspace = true
+edition.workspace = true
+description = "Skeletal character animation: directional locomotion blending and upper-body action layers."
+
+[dependencies]
+avian3d.workspace = true
+bevy.workspace = true
+motion_math.workspace = true
+bevy_ik.workspace = true
+bevy_skeleton.workspace = true
+
+[lints]
+workspace = true
