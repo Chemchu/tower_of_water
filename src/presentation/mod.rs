@@ -1,6 +1,8 @@
-//! The presentation layer: the camera and feedback on the player's motion.
+//! The presentation layer: the camera, feedback on the player's motion and fading the player
+//! when the camera is close.
 
 pub mod camera;
+pub mod fade;
 pub mod feedback;
 
 use bevy::app::PluginGroupBuilder;
@@ -14,5 +16,6 @@ impl PluginGroup for PresentationPlugins {
         PluginGroupBuilder::start::<Self>()
             .add(camera::CameraPlugin)
             .add(feedback::FeedbackPlugin)
+            .add(fade::FadePlugin)
     }
 }
