@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use character_controller::prelude::{Grounded, Jumped, Landed, Momentum};
 use orbit_camera::prelude::OrbitCamera;
+use orbit_camera::prelude::*;
 
 use crate::base::controls::{Controls, ControlsSystems};
 use crate::base::roles::Player;
@@ -240,11 +241,13 @@ fn log_landing(landed: On<Landed>, probe: Res<Probe>) {
     );
 }
 
-/// Logs the player's position, speed and ground contact a few times a second.
+/// Logs the player's position, speed and ground contact, and the camera's distance and
+/// enclosure, a few times a second.
 fn log_player(
     time: Res<Time<Real>>,
     mut probe: ResMut<Probe>,
     players: Query<(&Position, &LinearVelocity, &Grounded, &Momentum), With<Player>>,
+    cameras: Query<(&OrbitCamera, &Surroundings)>,
 ) {
     probe.since_log += time.delta_secs();
     if probe.since_log < LOG_EVERY {
@@ -255,6 +258,12 @@ fn log_player(
         info!(
             "probe t={:.2} pos={:.2} speed={:.2} vy={:.2} grounded={}",
             probe.elapsed, position.0, momentum.speed, velocity.y, grounded.on_ground
+        );
+    }
+    for (camera, surroundings) in &cameras {
+        info!(
+            "probe t={:.2} camera distance={:.2} enclosure={:.2}",
+            probe.elapsed, camera.distance, surroundings.enclosure
         );
     }
 }
