@@ -22,7 +22,7 @@ const STAIR_WIDTH: f32 = 3.0;
 const STAIR_TREAD: f32 = 0.35;
 const STAIR_STEPS: u32 = 8;
 const STAIR_START_Z: f32 = -10.0;
-const STAIRS: [(f32, f32); 3] = [(0.15, -6.0), (0.25, -2.0), (0.35, 2.0)];
+const STAIRS: [(f32, f32); 3] = [(0.15, -6.0), (0.25, -2.0), (0.6, 2.0)];
 const LEDGE_SIZE: f32 = 2.0;
 const LEDGE_Z: f32 = 10.0;
 const LEDGES: [(f32, f32); 4] = [(0.5, -3.0), (1.0, 0.0), (1.5, 3.0), (2.0, 6.0)];
@@ -81,7 +81,7 @@ fn spawn_ramps(mut greybox: Greybox) {
     }
 }
 
-/// Spawns flights of stairs with 15, 25 and 35 cm steps; the last is too tall to walk up.
+/// Spawns flights of stairs with 15, 25 and 60 cm steps; the last is too tall to walk up.
 fn spawn_stairs(mut greybox: Greybox) {
     for (rise, x) in STAIRS {
         for step in 1..=STAIR_STEPS {

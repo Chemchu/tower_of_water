@@ -11,7 +11,8 @@ use character_controller::prelude::*;
 use crate::base::physics::GameLayer;
 
 const BODY_HEIGHT: f32 = 1.8;
-/// Tallest step the body walks up without jumping.
+/// Step height the ground probe steps up onto; the round capsule bottom rides over edges up
+/// to about half its radius higher.
 pub const MAX_STEP: f32 = 0.3;
 const CAPSULE_RADIUS: f32 = 0.3;
 const CAPSULE_LENGTH: f32 = BODY_HEIGHT - MAX_STEP - 2.0 * CAPSULE_RADIUS;
@@ -42,6 +43,7 @@ pub fn character(
         Friction::ZERO.with_combine_rule(CoefficientCombine::Min),
         GroundFollow {
             probe_radius: CAPSULE_RADIUS - PROBE_INSET,
+            max_step: MAX_STEP,
             ground_layers: GameLayer::Default.into(),
             ..GroundFollow::new(STANDING_HEIGHT)
         },

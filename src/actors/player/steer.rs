@@ -1,4 +1,5 @@
-//! Steering: the controls' movement, turned from the camera's view onto the ground.
+//! Steering: the controls' movement, turned from the camera's view onto the ground, and the
+//! jump button.
 
 use bevy::prelude::*;
 use character_controller::prelude::*;
@@ -9,7 +10,10 @@ use crate::base::roles::Player;
 
 /// Writes the player's movement input before the controller runs.
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, steer.before(CharacterControllerSystems));
+    app.add_systems(
+        Update,
+        (steer, press_jump).before(CharacterControllerSystems),
+    );
 }
 
 /// `movement` (`+y` away from the camera) on the ground for a camera looking along `forward`.
@@ -18,15 +22,30 @@ pub fn camera_relative(movement: Vec2, forward: Vec2) -> Vec2 {
     right * movement.x + forward * movement.y
 }
 
-/// Turns the controls' movement into the player's ground direction.
+/// Turns the controls' movement into the player's ground direction; how far the stick is
+/// pushed only picks the gait, so the direction is full length.
 fn steer(
     controls: Res<Controls>,
     camera: Single<&OrbitCamera>,
     mut players: Query<&mut MovementInput, With<Player>>,
 ) {
-    let direction = camera_relative(controls.movement, camera.ground_forward());
+    let direction = camera_relative(controls.movement, camera.ground_forward()).normalize_or_zero();
     for mut input in &mut players {
         input.0 = direction;
+    }
+}
+
+/// Asks the player to jump when the jump button is pressed: triggers [`JumpPressed`].
+fn press_jump(
+    controls: Res<Controls>,
+    players: Query<Entity, With<Player>>,
+    mut commands: Commands,
+) {
+    if !controls.jump.just_pressed {
+        return;
+    }
+    for entity in &players {
+        commands.trigger(JumpPressed { entity });
     }
 }
 
