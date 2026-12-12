@@ -32,6 +32,8 @@ pub struct AirClips {
     pub landing: String,
     /// Seconds of the landing clip.
     pub landing_duration: f32,
+    /// Landing speed below which no landing clip plays, in metres per second.
+    pub soft_impact_speed: f32,
     /// Landing speed at which the landing clip plays at full weight, in metres per second.
     pub full_impact_speed: f32,
     /// Whether landing locks movement, and for how long.
@@ -41,8 +43,18 @@ pub struct AirClips {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct AirSettings {
     pub landing_duration: f32,
+    pub soft_impact_speed: f32,
     pub full_impact_speed: f32,
     pub landing_lock: Option<f32>,
+}
+
+impl AirSettings {
+    /// How strongly a landing at `fall_speed` plays: nothing below the soft speed, rising to
+    /// full at the full impact speed.
+    pub fn landing_strength(&self, fall_speed: f32) -> f32 {
+        let range = (self.full_impact_speed - self.soft_impact_speed).max(f32::EPSILON);
+        ((fall_speed - self.soft_impact_speed) / range).clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,7 +97,7 @@ impl AirState {
 
         if grounded {
             if self.airborne_time >= AIR_DELAY {
-                let strength = (self.fall_speed / settings.full_impact_speed).clamp(0.0, 1.0);
+                let strength = settings.landing_strength(self.fall_speed);
                 if strength >= MIN_LAND_STRENGTH {
                     changes.landed = true;
                     self.landing = Some(Landing {
@@ -184,6 +196,7 @@ pub(crate) fn build_air(air: &AirClips, graph: &mut RigGraph) -> Result<AirRig, 
         landing: graph.add(&air.landing, FULL_BODY)?,
         settings: AirSettings {
             landing_duration: air.landing_duration,
+            soft_impact_speed: air.soft_impact_speed,
             full_impact_speed: air.full_impact_speed,
             landing_lock: air
                 .landing_lock
@@ -199,6 +212,7 @@ mod tests {
 
     const SETTINGS: AirSettings = AirSettings {
         landing_duration: 0.8,
+        soft_impact_speed: 0.0,
         full_impact_speed: 6.0,
         landing_lock: Some(0.8),
     };
@@ -235,6 +249,18 @@ mod tests {
         let changes = state.advance(&SETTINGS, true, 0.0, STEP);
         assert!(changes.landed);
         assert!((state.landing.unwrap().strength - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn landings_softer_than_the_soft_speed_play_nothing() {
+        let settings = AirSettings {
+            soft_impact_speed: 4.0,
+            full_impact_speed: 8.0,
+            ..SETTINGS
+        };
+
+        assert_eq!(settings.landing_strength(3.5), 0.0);
+        assert!((settings.landing_strength(6.0) - 0.5).abs() < 1e-5);
     }
 
     #[test]
