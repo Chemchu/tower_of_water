@@ -3,6 +3,8 @@
 //! [`GroundRelease`] lets the body leave the ground (a jump), and touching down again
 //! triggers [`Landed`].
 
+use std::f32::consts::FRAC_1_SQRT_2;
+
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
@@ -11,6 +13,17 @@ use crate::ControllerStep;
 const SURFACE_LIFT: f32 = 0.05;
 const SURFACE_INSET: f32 = 0.01;
 const MIN_SUPPORT: f32 = 0.5;
+const RING_SHARE: f32 = 0.8;
+const RING_DIRECTIONS: [Vec2; 8] = [
+    Vec2::X,
+    Vec2::NEG_X,
+    Vec2::Y,
+    Vec2::NEG_Y,
+    Vec2::new(FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+    Vec2::new(-FRAC_1_SQRT_2, FRAC_1_SQRT_2),
+    Vec2::new(FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
+    Vec2::new(-FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
+];
 
 /// Rides [`GroundFollow`] bodies over the ground.
 pub struct GroundPlugin;
@@ -45,6 +58,8 @@ pub struct GroundFollow {
     pub ride_height: f32,
     /// Extra distance below the ride height within which the ground still holds the body.
     pub snap_distance: f32,
+    /// Tallest rise the body steps up onto; anything taller is a wall to it.
+    pub max_step: f32,
     /// Radius of the shape cast that finds the ground.
     pub probe_radius: f32,
     /// Steepest walkable slope, in radians.
@@ -92,9 +107,16 @@ impl GroundFollow {
         )
     }
 
-    /// How far the probe sphere travels down.
+    /// Height of the probes' origin above the body's origin: the step height over the feet,
+    /// never above the body's origin.
+    fn probe_lift(&self) -> f32 {
+        (self.max_step - self.ride_height).min(0.0)
+    }
+
+    /// How far the probes reach down from their origin: down to the feet and the snap
+    /// distance below them.
     fn reach(&self) -> f32 {
-        (self.ride_height + self.snap_distance - self.probe_radius).max(0.0)
+        self.max_step.min(self.ride_height) + self.snap_distance
     }
 }
 
@@ -103,6 +125,7 @@ impl Default for GroundFollow {
         Self {
             ride_height: 1.0,
             snap_distance: 0.3,
+            max_step: 0.3,
             probe_radius: 0.2,
             max_slope: 45f32.to_radians(),
             response: 20.0,
@@ -122,6 +145,8 @@ pub struct Grounded {
     pub height: f32,
     /// Normal of the ground below the body.
     pub normal: Vec3,
+    /// Normal of a slope too steep to walk that the body stands against, if any.
+    pub steep: Option<Vec3>,
 }
 
 /// Lets the body leave the ground: while it lasts the ground is ignored, and it lasts at
@@ -173,59 +198,106 @@ type GroundBody = (
     Option<&'static CollisionLayers>,
 );
 
-/// The ground under a sphere cast down from `position`, if it is walkable and supports the
-/// body.
+/// What the sphere probe found under the body.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Probe {
+    /// Walkable ground at this height with this normal.
+    Ground(f32, Vec3),
+    /// A slope too steep to walk, with this normal.
+    Steep(Vec3),
+    /// Nothing that supports the body.
+    Nothing,
+}
+
+/// What a sphere cast down from the step height over the feet hits: walkable ground, a slope
+/// too steep to walk, or nothing.
 fn sphere_ground(
     spatial: &SpatialQuery,
     filter: &SpatialQueryFilter,
     settings: &GroundFollow,
     position: Vec3,
-) -> Option<(f32, Vec3)> {
-    let hit = spatial.cast_shape(
+) -> Probe {
+    let origin = position + Vec3::Y * (settings.probe_lift() + settings.probe_radius);
+    let Some(hit) = spatial.cast_shape(
         &Collider::sphere(settings.probe_radius),
-        position,
+        origin,
         Quat::IDENTITY,
         Dir3::NEG_Y,
         &ShapeCastConfig::from_max_distance(settings.reach()),
         filter,
-    )?;
+    ) else {
+        return Probe::Nothing;
+    };
     if hit.distance <= 0.0 {
-        return None;
-    }
-    let probe_center = position - Vec3::Y * hit.distance;
-    let support = (probe_center.y - hit.point1.y) / settings.probe_radius;
-    if support < MIN_SUPPORT {
-        return None;
+        return Probe::Nothing;
     }
     let walkable = settings.max_slope.cos();
     let normal = if hit.normal1.y >= walkable {
         hit.normal1
     } else {
-        surface_normal(spatial, filter, position, hit.point1).unwrap_or(hit.normal1)
+        surface_normal(spatial, filter, origin, hit.point1).unwrap_or(hit.normal1)
     };
-    (normal.y >= walkable).then_some((hit.point1.y, normal))
+    if normal.y < walkable {
+        return Probe::Steep(normal);
+    }
+    let probe_center = origin - Vec3::Y * hit.distance;
+    let support = (probe_center.y - hit.point1.y) / settings.probe_radius;
+    if support < MIN_SUPPORT {
+        return Probe::Nothing;
+    }
+    Probe::Ground(hit.point1.y, normal)
 }
 
-/// The walkable ground straight below `position`, for edges the sphere slips past.
+/// The walkable ground straight below `position`, cast from the step height over the feet,
+/// for edges the sphere slips past.
 fn ray_ground(
     spatial: &SpatialQuery,
     filter: &SpatialQueryFilter,
     settings: &GroundFollow,
     position: Vec3,
 ) -> Option<(f32, Vec3)> {
-    let reach = settings.ride_height + settings.snap_distance;
+    let origin = position + Vec3::Y * settings.probe_lift();
     spatial
-        .cast_ray(position, Dir3::NEG_Y, reach, true, filter)
+        .cast_ray(origin, Dir3::NEG_Y, settings.reach(), true, filter)
         .filter(|hit| hit.normal.y >= settings.max_slope.cos())
-        .map(|hit| (position.y - hit.distance, hit.normal))
+        .map(|hit| (origin.y - hit.distance, hit.normal))
+}
+
+/// `velocity` without the part that pushes into a slope too steep to walk, so the body
+/// cannot slide up it.
+pub fn blocked_by_slope(velocity: Vec3, steep: Vec3) -> Vec3 {
+    let away = Vec2::new(steep.x, steep.z).normalize_or_zero();
+    let into = Vec2::new(velocity.x, velocity.z).dot(away);
+    if into >= 0.0 {
+        return velocity;
+    }
+    velocity - Vec3::new(away.x, 0.0, away.y) * into
+}
+
+/// The highest walkable ground under a ring of rays just inside the probe's edge, for a
+/// body standing at the foot of a slope too steep to walk, whose centre is over the slope.
+fn ring_ground(
+    spatial: &SpatialQuery,
+    filter: &SpatialQueryFilter,
+    settings: &GroundFollow,
+    position: Vec3,
+) -> Option<(f32, Vec3)> {
+    RING_DIRECTIONS
+        .iter()
+        .map(|direction| {
+            let offset = *direction * settings.probe_radius * RING_SHARE;
+            position + Vec3::new(offset.x, 0.0, offset.y)
+        })
+        .filter_map(|origin| ray_ground(spatial, filter, settings, origin))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 /// Sets the vertical speed that holds the body at its ride height, or lets it fall; on the
-/// frame it walks off an edge it stops any rise from the slope it left.
+/// frame it walks off an edge (`walked_off`) it stops any rise from the slope it left.
 fn ride(
     settings: &GroundFollow,
     grounded: &Grounded,
-    was_on_ground: bool,
+    walked_off: bool,
     position: Vec3,
     velocity: &mut LinearVelocity,
     gravity: &mut GravityScale,
@@ -240,7 +312,7 @@ fn ride(
         );
     } else {
         gravity.0 = 1.0;
-        if was_on_ground {
+        if walked_off {
             velocity.y = velocity.y.min(0.0);
         }
     }
@@ -266,22 +338,34 @@ fn follow_ground(spatial: SpatialQuery, mut bodies: Query<GroundBody>, mut comma
             LayerMask(layers.filters.0 & settings.ground_layers.0)
         });
         let filter = SpatialQueryFilter::from_excluded_entities([entity]).with_mask(mask);
-        let ground = if release.is_active(velocity.y) {
-            None
+        let released = release.is_active(velocity.y);
+        let probe = if released {
+            Probe::Nothing
         } else {
             sphere_ground(&spatial, &filter, settings, position.0)
-                .or_else(|| ray_ground(&spatial, &filter, settings, position.0))
+        };
+        let steep = match probe {
+            Probe::Steep(normal) => Some(normal),
+            Probe::Ground(..) | Probe::Nothing => None,
+        };
+        let ground = match probe {
+            Probe::Ground(height, normal) => Some((height, normal)),
+            Probe::Steep(_) | Probe::Nothing if released => None,
+            Probe::Steep(_) | Probe::Nothing => ray_ground(&spatial, &filter, settings, position.0)
+                .or_else(|| ring_ground(&spatial, &filter, settings, position.0)),
         };
         *grounded = match ground {
             Some((height, normal)) => Grounded {
                 on_ground: true,
                 height,
                 normal,
+                steep,
             },
             None => Grounded {
                 on_ground: false,
                 height: grounded.height,
                 normal: Vec3::Y,
+                steep,
             },
         };
         if grounded.on_ground && !was_on_ground {
@@ -293,11 +377,14 @@ fn follow_ground(spatial: SpatialQuery, mut bodies: Query<GroundBody>, mut comma
         ride(
             settings,
             &grounded,
-            was_on_ground,
+            was_on_ground && !released,
             position.0,
             &mut velocity,
             &mut gravity,
         );
+        if let Some(steep) = steep {
+            velocity.0 = blocked_by_slope(velocity.0, steep);
+        }
     }
 }
 
@@ -387,8 +474,24 @@ mod tests {
     }
 
     #[test]
-    fn the_probe_reaches_ride_height_plus_snap() {
+    fn the_probe_reaches_from_the_step_height_down_past_the_feet() {
         let follow = GroundFollow::new(1.0);
-        assert!((follow.reach() + follow.probe_radius - 1.3).abs() < 1e-5);
+
+        let top = follow.probe_lift();
+        let bottom = top - follow.reach();
+
+        assert!((top - (follow.max_step - 1.0)).abs() < 1e-5);
+        assert!((bottom - (-1.0 - follow.snap_distance)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_steep_slope_stops_only_the_push_into_it() {
+        let facing_east = Vec3::new(0.8, 0.6, 0.0);
+
+        let into = blocked_by_slope(Vec3::new(-4.0, 0.0, 2.0), facing_east);
+        let away = blocked_by_slope(Vec3::new(3.0, 0.0, 0.0), facing_east);
+
+        assert!(into.distance(Vec3::new(0.0, 0.0, 2.0)) < 1e-5);
+        assert_eq!(away, Vec3::new(3.0, 0.0, 0.0));
     }
 }
