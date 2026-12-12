@@ -37,7 +37,7 @@ pub use action::{
     ActionPitch, ActionSpec, ActionStarted, ActionStatus, Cancel, Claim, Keep, PitchVariants,
     ReleaseAction, Want,
 };
-pub use air::{AirClips, GroundContact};
+pub use air::{AirClips, GroundContact, TakeoffClip};
 pub use bands::SpeedBand;
 pub use foot::FootPlacement;
 pub use gait::ActiveGait;
@@ -93,6 +93,6 @@ pub mod prelude {
         ActionPitch, ActionSpec, ActionStarted, ActionStatus, ActiveGait, ActivePosture, AirClips,
         AnimationRig, AnimationSet, Cancel, CharacterAnimPlugin, CharacterAnimSystems, Directional,
         FootPlacement, GroundContact, LockMovement, Locomotion, LocomotionClip,
-        MovementLockRequest, Posture, ReleaseAction, Retarget, SpeedBand, Want,
+        MovementLockRequest, Posture, ReleaseAction, Retarget, SpeedBand, TakeoffClip, Want,
     };
 }

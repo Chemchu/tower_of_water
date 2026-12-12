@@ -64,6 +64,7 @@ fn feet() -> FootPlacement {
 /// Falling and landing.
 fn air() -> AirClips {
     AirClips {
+        takeoff: None,
         falling: "Jump_Loop".into(),
         landing: "Jump_Land".into(),
         landing_duration: LANDING_DURATION,

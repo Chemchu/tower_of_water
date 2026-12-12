@@ -67,6 +67,11 @@ fn drive_air(player: &mut AnimationPlayer, rig: &AnimationRig, share: f32) -> f3
     let Some(air) = rig.air.as_ref() else {
         return share;
     };
+    if let Some(takeoff) = air.takeoff.as_ref()
+        && let Some(clip) = player.animation_mut(takeoff.node)
+    {
+        clip.set_weight(share * air.takeoff_weight());
+    }
     if let Some(clip) = player.animation_mut(air.falling) {
         clip.set_weight(share * air.state.fall_weight);
     }

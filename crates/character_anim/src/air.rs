@@ -9,6 +9,8 @@ const FALL_BLEND_TIME: f32 = 0.15;
 const LAND_FADE_IN: f32 = 0.05;
 const LAND_FADE_OUT: f32 = 0.3;
 const MIN_LAND_STRENGTH: f32 = 0.15;
+const MIN_TAKEOFF_RISE: f32 = 1.5;
+const TAKEOFF_FADE_IN: f32 = 0.05;
 
 /// Whether the character stands on the ground; set it from the controller.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -23,9 +25,23 @@ impl Default for GroundContact {
     }
 }
 
-/// Clips for falling and landing.
+/// A clip played as the character leaves the ground rising, until the top of the jump.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TakeoffClip {
+    /// Clip name in the glTF.
+    pub name: String,
+    /// Seconds into the clip to start from, past any crouch before the push.
+    pub start: f32,
+    /// Playback speed multiplier, so the clip spans the rise.
+    pub speed: f32,
+}
+
+/// Clips for taking off, falling and landing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AirClips {
+    /// Clip played while rising after leaving the ground; without one, the falling clip
+    /// plays from the start.
+    pub takeoff: Option<TakeoffClip>,
     /// Clip played while airborne.
     pub falling: String,
     /// Clip played on landing, stronger the harder the landing.
@@ -69,12 +85,15 @@ pub(crate) struct AirState {
     pub fall_speed: f32,
     pub fall_weight: f32,
     pub landing: Option<Landing>,
+    pub rising: bool,
+    pub takeoff_weight: f32,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub(crate) struct AirChanges {
     pub landed: bool,
     pub landing_finished: bool,
+    pub took_off: bool,
 }
 
 impl AirState {
@@ -108,12 +127,23 @@ impl AirState {
             }
             self.airborne_time = 0.0;
             self.fall_speed = 0.0;
+            self.rising = false;
         } else {
+            if self.airborne_time == 0.0 && vertical_velocity > MIN_TAKEOFF_RISE {
+                self.rising = true;
+                changes.took_off = true;
+            }
             self.airborne_time += delta;
             self.fall_speed = self.fall_speed.max(-vertical_velocity);
+            self.rising &= vertical_velocity > 0.0;
         }
 
-        let falling = !grounded && self.airborne_time >= AIR_DELAY;
+        self.takeoff_weight = if self.rising {
+            blend_towards(self.takeoff_weight, 1.0, delta / TAKEOFF_FADE_IN)
+        } else {
+            blend_towards(self.takeoff_weight, 0.0, delta / FALL_BLEND_TIME)
+        };
+        let falling = !grounded && !self.rising && self.airborne_time >= AIR_DELAY;
         self.fall_weight = blend_towards(
             self.fall_weight,
             if falling { 1.0 } else { 0.0 },
@@ -134,7 +164,15 @@ impl AirState {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct TakeoffRig {
+    pub node: AnimationNodeIndex,
+    pub start: f32,
+    pub speed: f32,
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct AirRig {
+    pub takeoff: Option<TakeoffRig>,
     pub falling: AnimationNodeIndex,
     pub landing: AnimationNodeIndex,
     pub settings: AirSettings,
@@ -146,6 +184,14 @@ impl AirRig {
         self.state
             .fall_weight
             .max(self.state.landing_weight(&self.settings))
+            .max(self.takeoff_weight())
+    }
+
+    /// The takeoff clip's weight; nothing without a takeoff clip.
+    pub fn takeoff_weight(&self) -> f32 {
+        self.takeoff
+            .as_ref()
+            .map_or(0.0, |_| self.state.takeoff_weight)
     }
 }
 
@@ -170,6 +216,12 @@ pub(crate) fn update_air(
         let Ok(mut player) = players.get_mut(player_entity) else {
             continue;
         };
+        if let (true, Some(takeoff)) = (changes.took_off, air.takeoff.as_ref()) {
+            player
+                .start(takeoff.node)
+                .set_speed(takeoff.speed)
+                .seek_to(takeoff.start);
+        }
         if changes.landing_finished {
             player.stop(air.landing);
         }
@@ -191,7 +243,19 @@ pub(crate) fn update_air(
 }
 
 pub(crate) fn build_air(air: &AirClips, graph: &mut RigGraph) -> Result<AirRig, String> {
+    let takeoff = air
+        .takeoff
+        .as_ref()
+        .map(|clip| {
+            Ok::<_, String>(TakeoffRig {
+                node: graph.add(&clip.name, FULL_BODY)?,
+                start: clip.start,
+                speed: clip.speed,
+            })
+        })
+        .transpose()?;
     Ok(AirRig {
+        takeoff,
         falling: graph.add(&air.falling, FULL_BODY)?,
         landing: graph.add(&air.landing, FULL_BODY)?,
         settings: AirSettings {
@@ -292,6 +356,39 @@ mod tests {
         let changes = run(&mut state, true, 0.0, 0.2);
         assert!(changes.iter().any(|c| c.landing_finished));
         assert_eq!(state.landing_weight(&SETTINGS), 0.0);
+    }
+
+    #[test]
+    fn leaving_the_ground_rising_takes_off() {
+        let mut state = AirState::default();
+
+        let changes = state.advance(&SETTINGS, false, 5.0, STEP);
+
+        assert!(changes.took_off);
+        assert!(state.rising);
+    }
+
+    #[test]
+    fn walking_off_an_edge_does_not_take_off() {
+        let mut state = AirState::default();
+
+        let changes = run(&mut state, false, -1.0, 0.3);
+
+        assert!(changes.iter().all(|c| !c.took_off));
+        assert_eq!(state.takeoff_weight, 0.0);
+    }
+
+    #[test]
+    fn the_fall_waits_for_the_top_of_the_jump() {
+        let mut state = AirState::default();
+
+        run(&mut state, false, 4.0, 0.4);
+        assert_eq!(state.fall_weight, 0.0);
+        assert_eq!(state.takeoff_weight, 1.0);
+
+        run(&mut state, false, -1.0, FALL_BLEND_TIME + STEP);
+        assert_eq!(state.fall_weight, 1.0);
+        assert_eq!(state.takeoff_weight, 0.0);
     }
 
     #[test]
