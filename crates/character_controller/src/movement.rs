@@ -1,6 +1,5 @@
 //! Turning movement input into horizontal velocity: speed by direction relative to facing,
-//! traction on slippery ground, locks and driven motion from actions, towing by ropes and
-//! the reach of a rope the character is tied to.
+//! traction on slippery ground, and locks and driven motion from actions.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -166,68 +165,6 @@ impl CharacterMovement {
     }
 }
 
-/// Extra horizontal velocity from a rope towing the character.
-#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Deref, DerefMut)]
-pub struct Towed(pub Vec2);
-
-const APPROACH_RATE: f32 = 10.0;
-const CATCH_UP_RATE: f32 = 2.0;
-/// Fastest speed a rope pulls a character back inside its reach, in metres per second.
-pub const MAX_CATCH_UP: f32 = 3.0;
-
-/// Keeps a roped character within `reach` of the rope's anchor.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub struct RopeLimit {
-    /// Where the rope is held.
-    pub anchor: Vec2,
-    /// How fast the anchor moves.
-    pub anchor_velocity: Vec2,
-    /// Longest the rope lets the character get from the anchor, in metres.
-    pub reach: f32,
-    /// Share of outward speed the rope resists before it is taut, from 0 to 1.
-    pub resist: f32,
-    /// Fastest pull back inside the reach, in metres per second.
-    pub catch_up: f32,
-}
-
-fn allowed_outward(room: f32, anchor_outward: f32, catch_up: f32) -> f32 {
-    if room >= 0.0 {
-        anchor_outward + room * APPROACH_RATE
-    } else {
-        anchor_outward + (room * CATCH_UP_RATE).max(-catch_up.max(0.0))
-    }
-}
-
-/// `velocity` limited so the character at `position` stays within the rope's reach.
-pub fn limited_velocity(velocity: Vec2, position: Vec2, limit: &RopeLimit) -> Vec2 {
-    let offset = position - limit.anchor;
-    let Some(outward) = offset.try_normalize() else {
-        return velocity;
-    };
-    let moving = velocity.dot(outward);
-    let resisted = if moving > 0.0 {
-        moving * (1.0 - limit.resist.clamp(0.0, 1.0))
-    } else {
-        moving
-    };
-    let room = limit.reach - offset.length();
-    let allowed = allowed_outward(room, limit.anchor_velocity.dot(outward), limit.catch_up);
-    velocity + outward * (resisted.min(allowed) - moving)
-}
-
-/// `velocity` plus any tow, limited by any rope reach.
-pub fn roped_velocity(
-    velocity: Vec2,
-    towed: Option<Vec2>,
-    limit: Option<(&RopeLimit, Vec2)>,
-) -> Vec2 {
-    let pulled = velocity + towed.unwrap_or_default();
-    match limit {
-        Some((limit, position)) => limited_velocity(pulled, position, limit),
-        None => pulled,
-    }
-}
-
 type Mover<'a> = (
     &'a CharacterMovement,
     &'a MovementInput,
@@ -235,12 +172,6 @@ type Mover<'a> = (
     Option<&'a Rotation>,
     Option<&'a Traction>,
     &'a mut LinearVelocity,
-);
-
-type Roped<'a> = (
-    Option<&'a Towed>,
-    Option<&'a RopeLimit>,
-    Option<&'a Position>,
 );
 
 fn walking_velocity(
@@ -259,13 +190,9 @@ fn walking_velocity(
     slide(current, input.0 * speed, grip, delta)
 }
 
-fn apply_movement(
-    time: Res<Time>,
-    mut query: Query<(Mover, Roped), Without<crate::hang::Hanging>>,
-) {
-    for ((movement, input, lock, rotation, traction, mut velocity), (towed, limit, position)) in
-        &mut query
-    {
+/// Turns each character's input into horizontal velocity, or follows a driving lock.
+fn apply_movement(time: Res<Time>, mut query: Query<Mover>) {
+    for (movement, input, lock, rotation, traction, mut velocity) in &mut query {
         if let Some(drive) = lock.driving() {
             velocity.x = drive.x;
             velocity.z = drive.y;
@@ -284,10 +211,8 @@ fn apply_movement(
                 time.delta_secs(),
             )
         };
-        let limit = limit.zip(position.map(|position| position.0.xz()));
-        let horizontal = roped_velocity(walked, towed.map(|towed| towed.0), limit);
-        velocity.x = horizontal.x;
-        velocity.z = horizontal.y;
+        velocity.x = walked.x;
+        velocity.z = walked.y;
     }
 }
 
@@ -426,112 +351,6 @@ mod tests {
         let forward = movement.speed_towards(FACING, FACING);
         assert!((movement.speed_towards(FACING, -FACING) - forward).abs() < 1e-5);
         assert!((movement.speed_towards(FACING, Vec2::X) - 6.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn a_towed_body_moves_while_its_input_is_zero() {
-        let towed = roped_velocity(Vec2::ZERO, Some(Vec2::new(1.5, 0.0)), None);
-
-        assert_eq!(towed, Vec2::new(1.5, 0.0));
-    }
-
-    fn limit(reach: f32) -> RopeLimit {
-        RopeLimit {
-            anchor: Vec2::ZERO,
-            anchor_velocity: Vec2::ZERO,
-            reach,
-            resist: 0.0,
-            catch_up: MAX_CATCH_UP,
-        }
-    }
-
-    #[test]
-    fn well_inside_the_rope_length_nothing_is_limited() {
-        let velocity = Vec2::new(5.0, 1.0);
-
-        let free = limited_velocity(velocity, Vec2::new(2.0, 0.0), &limit(6.0));
-
-        assert_eq!(free, velocity);
-    }
-
-    #[test]
-    fn walking_out_eases_to_a_stop_at_the_reach() {
-        let jog = Vec2::new(5.0, 0.0);
-
-        let near_end = limited_velocity(jog, Vec2::new(5.8, 0.0), &limit(6.0));
-        let at_end = limited_velocity(jog, Vec2::new(6.0, 0.0), &limit(6.0));
-
-        assert!((near_end.x - 0.2 * APPROACH_RATE).abs() < 1e-4);
-        assert!(at_end.x.abs() < 1e-5);
-    }
-
-    #[test]
-    fn at_the_reach_walking_in_or_around_stays_free() {
-        let at = Vec2::new(6.0, 0.0);
-
-        let inward = limited_velocity(Vec2::new(-4.0, 0.0), at, &limit(6.0));
-        let around = limited_velocity(Vec2::new(0.0, 4.0), at, &limit(6.0));
-
-        assert_eq!(inward, Vec2::new(-4.0, 0.0));
-        assert_eq!(around, Vec2::new(0.0, 4.0));
-    }
-
-    #[test]
-    fn beyond_the_reach_the_body_is_drawn_back_gently() {
-        let slightly = limited_velocity(Vec2::ZERO, Vec2::new(6.5, 0.0), &limit(6.0));
-        let far = limited_velocity(Vec2::ZERO, Vec2::new(16.0, 0.0), &limit(6.0));
-
-        assert!((slightly.x + 0.5 * CATCH_UP_RATE).abs() < 1e-4);
-        assert!((far.x + MAX_CATCH_UP).abs() < 1e-4);
-    }
-
-    #[test]
-    fn a_capped_catch_up_draws_an_overshoot_back_only_gently() {
-        let gentle = RopeLimit {
-            catch_up: 0.5,
-            ..limit(6.0)
-        };
-        let none = RopeLimit {
-            catch_up: 0.0,
-            ..limit(6.0)
-        };
-
-        let drawn = limited_velocity(Vec2::ZERO, Vec2::new(8.0, 0.0), &gentle);
-        let pushing = limited_velocity(Vec2::new(5.0, 0.0), Vec2::new(6.1, 0.0), &gentle);
-        let around = limited_velocity(Vec2::new(0.0, 4.0), Vec2::new(6.5, 0.0), &none);
-        let held = limited_velocity(Vec2::new(5.0, 0.0), Vec2::new(6.5, 0.0), &none);
-
-        assert!((drawn.x + 0.5).abs() < 1e-5);
-        assert!((pushing.x + 0.2).abs() < 1e-5);
-        assert_eq!(around, Vec2::new(0.0, 4.0));
-        assert!(held.x.abs() < 1e-5);
-    }
-
-    #[test]
-    fn a_body_at_the_reach_can_follow_an_anchor_moving_away() {
-        let towed_away = RopeLimit {
-            anchor_velocity: Vec2::new(-1.5, 0.0),
-            ..limit(6.0)
-        };
-
-        let followed = limited_velocity(Vec2::new(-3.0, 0.0), Vec2::new(-6.0, 0.0), &towed_away);
-
-        assert!((followed.x + 1.5).abs() < 1e-4);
-    }
-
-    #[test]
-    fn a_heavy_load_slows_only_walking_away() {
-        let heavy = RopeLimit {
-            resist: 0.75,
-            ..limit(20.0)
-        };
-        let at = Vec2::new(2.0, 0.0);
-
-        let away = limited_velocity(Vec2::new(4.0, 0.0), at, &heavy);
-        let toward = limited_velocity(Vec2::new(-4.0, 0.0), at, &heavy);
-
-        assert!((away.x - 1.0).abs() < 1e-5);
-        assert_eq!(toward, Vec2::new(-4.0, 0.0));
     }
 
     #[test]

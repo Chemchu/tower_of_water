@@ -191,10 +191,7 @@ fn ride(
     }
 }
 
-fn follow_ground(
-    spatial: SpatialQuery,
-    mut bodies: Query<GroundBody, Without<crate::hang::Hanging>>,
-) {
+fn follow_ground(spatial: SpatialQuery, mut bodies: Query<GroundBody>) {
     for (entity, settings, position, mut velocity, mut gravity, mut grounded, layers) in &mut bodies
     {
         let mask = layers.map_or(settings.ground_layers, |layers| {
