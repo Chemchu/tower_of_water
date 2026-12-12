@@ -1,11 +1,13 @@
-//! The game camera: an orbit camera behind the player, turned by the controls, with the sky
-//! colour as distance fog.
+//! The game camera: an orbit camera behind the player, turned by the controls, kept out of
+//! level geometry and swung back behind the player, with the sky colour as distance fog.
 
+use avian3d::prelude::*;
 use bevy::prelude::*;
 use orbit_camera::prelude::*;
 
 use crate::actors::player::PLAYER_START;
 use crate::base::controls::Controls;
+use crate::base::physics::GameLayer;
 use crate::world::environment::SKY_COLOR;
 
 const FOG_START: f32 = 60.0;
@@ -27,6 +29,11 @@ fn spawn_camera(mut commands: Commands) {
         Name::new("Camera"),
         OrbitCamera::behind(PLAYER_START, 0.0),
         CameraShake::default(),
+        CameraCollision {
+            blocking: GameLayer::Default.to_bits().into(),
+            ..default()
+        },
+        Recenter::default(),
         DistanceFog {
             color: SKY_COLOR,
             falloff: FogFalloff::Linear {
