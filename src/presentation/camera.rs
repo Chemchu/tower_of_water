@@ -1,5 +1,6 @@
 //! The game camera: an orbit camera behind the player, turned by the controls, kept out of
-//! level geometry and swung back behind the player, with the sky colour as distance fog.
+//! level geometry, closer indoors and swung back behind the player, with the sky colour as
+//! distance fog.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -34,6 +35,7 @@ fn spawn_camera(mut commands: Commands) {
             ..default()
         },
         Recenter::default(),
+        Surroundings::default().blocked_by(GameLayer::Default),
         DistanceFog {
             color: SKY_COLOR,
             falloff: FogFalloff::Linear {
