@@ -3,12 +3,14 @@
 A third-person orbit camera for Bevy and Avian.
 
 - `OrbitCamera`: yaw and pitch, the `LookSettings` that turn them, the `CameraProfile` in use (distance, pivot height, field of view) and the pivot that trails the `OrbitTarget` (faster sideways than vertically, so jumps barely move the view).
-- `OrbitInput`: this frame's mouse motion and stick deflection; the game writes it on the camera.
+- `OrbitInput`: this frame's mouse motion, stick deflection and recentre request; the game writes it on the camera.
+- `CameraCollision`: a sphere cast from the pivot toward the camera on the `blocking` layers (targets excluded). Walls pull the camera in at once; once clear it eases back out. Never closer than `min_distance`.
+- `Recenter`: after `delay` seconds without look input, the camera drifts behind a target that runs across the view (none when it runs toward or away from the camera, more at higher speed). `OrbitInput::recenter` swings it quickly behind the target's facing and back to `rest_pitch`; any look input cancels the swing.
 - `CameraShake` and the `ShakeCamera { trauma }` event: a rotation-only wobble of trauma² that decays over real time.
 
 ## Systems
 
-`OrbitCameraPlugin` runs everything in `OrbitCameraSystems` in `PostUpdate`, before transform propagation, chained as `OrbitStep::Turn` → `Follow` → `Place` → `Shake`. Write `OrbitInput` before it.
+`OrbitCameraPlugin` runs everything in `OrbitCameraSystems` in `PostUpdate`, before transform propagation, chained as `OrbitStep::Turn` → `Recenter` → `Follow` → `Collide` → `Place` → `Shake`. Write `OrbitInput` before it.
 
 ## Example
 
@@ -17,7 +19,11 @@ use bevy::prelude::*;
 use orbit_camera::prelude::*;
 
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn(OrbitCamera::behind(Vec3::ZERO, 0.0));
+    commands.spawn((
+        OrbitCamera::behind(Vec3::ZERO, 0.0),
+        CameraCollision::default(),
+        Recenter::default(),
+    ));
     commands.spawn((OrbitTarget, Transform::default()));
 }
 ```

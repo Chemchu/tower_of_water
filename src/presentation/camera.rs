@@ -38,12 +38,13 @@ fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-/// Copies this frame's look input from the controls onto the camera.
+/// Copies this frame's look and recentre input from the controls onto the camera.
 fn feed_input(controls: Res<Controls>, mut cameras: Query<&mut OrbitInput>) {
     for mut input in &mut cameras {
         *input = OrbitInput {
             mouse: controls.look_mouse,
             stick: controls.look_stick,
+            recenter: controls.recenter,
         };
     }
 }

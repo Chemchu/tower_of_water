@@ -1,5 +1,6 @@
 //! A third-person orbit camera for Bevy and Avian: the player turns it around a target with
-//! the mouse or a stick, it trails the target smoothly and it shakes.
+//! the mouse or a stick, it swings back behind a running target, trails it smoothly, stays out
+//! of walls and shakes.
 //!
 //! The game writes [`OrbitInput`] on the camera each frame; everything else runs in
 //! [`OrbitCameraSystems`] in `PostUpdate`, before transform propagation, in the order of
@@ -7,6 +8,8 @@
 
 #![warn(missing_docs)]
 
+mod collision;
+mod recenter;
 mod rig;
 mod shake;
 
@@ -14,6 +17,8 @@ use bevy::camera::CameraUpdateSystems;
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
+pub use collision::CameraCollision;
+pub use recenter::Recenter;
 pub use rig::{CameraProfile, LookSettings, OrbitCamera, OrbitInput, OrbitTarget};
 pub use shake::{CameraShake, ShakeCamera};
 
@@ -26,8 +31,12 @@ pub struct OrbitCameraSystems;
 pub enum OrbitStep {
     /// Turns the camera from input.
     Turn,
+    /// Swings it behind the target.
+    Recenter,
     /// Moves the pivot after the target.
     Follow,
+    /// Pulls it in front of walls.
+    Collide,
     /// Places the camera around the pivot.
     Place,
     /// Adds shake on top of the placed camera.
@@ -43,7 +52,9 @@ impl Plugin for OrbitCameraPlugin {
             PostUpdate,
             (
                 OrbitStep::Turn,
+                OrbitStep::Recenter,
                 OrbitStep::Follow,
+                OrbitStep::Collide,
                 OrbitStep::Place,
                 OrbitStep::Shake,
             )
@@ -54,14 +65,14 @@ impl Plugin for OrbitCameraPlugin {
         )
         .add_observer(shake::add_trauma)
         .add_systems(PostUpdate, shake::shake_cameras.in_set(OrbitStep::Shake))
-        .add_plugins(rig::plugin);
+        .add_plugins((rig::plugin, recenter::plugin, collision::plugin));
     }
 }
 
 /// The types most users need.
 pub mod prelude {
     pub use crate::{
-        CameraProfile, CameraShake, LookSettings, OrbitCamera, OrbitCameraPlugin,
-        OrbitCameraSystems, OrbitInput, OrbitStep, OrbitTarget, ShakeCamera,
+        CameraCollision, CameraProfile, CameraShake, LookSettings, OrbitCamera, OrbitCameraPlugin,
+        OrbitCameraSystems, OrbitInput, OrbitStep, OrbitTarget, Recenter, ShakeCamera,
     };
 }

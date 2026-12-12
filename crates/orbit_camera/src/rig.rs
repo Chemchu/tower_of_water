@@ -15,7 +15,7 @@ pub(crate) fn plugin(app: &mut App) {
         PostUpdate,
         (
             turn.in_set(OrbitStep::Turn),
-            follow.in_set(OrbitStep::Follow),
+            (follow, reach_out).chain().in_set(OrbitStep::Follow),
             place.in_set(OrbitStep::Place),
             fit_fov.in_set(OrbitStep::Place).after(place),
         ),
@@ -81,6 +81,8 @@ pub struct OrbitInput {
     pub mouse: Vec2,
     /// Stick deflection, `+x` right and `+y` up, up to length 1.
     pub stick: Vec2,
+    /// Whether a swing behind the target was asked for this frame.
+    pub recenter: bool,
 }
 
 /// A camera orbiting the [`OrbitTarget`].
@@ -101,6 +103,8 @@ pub struct OrbitCamera {
     pub vertical_follow: f32,
     /// Where the camera looks from; trails the target.
     pub pivot: Vec3,
+    /// How far behind the pivot the camera sits this frame, after walls.
+    pub distance: f32,
 }
 
 impl Default for OrbitCamera {
@@ -113,6 +117,7 @@ impl Default for OrbitCamera {
             horizontal_follow: 14.0,
             vertical_follow: 5.0,
             pivot: Vec3::ZERO,
+            distance: CameraProfile::default().distance,
         }
     }
 }
@@ -208,10 +213,17 @@ fn follow(
     }
 }
 
-/// Places each camera behind its pivot at the profile's distance.
+/// Places each camera behind its pivot at its distance.
 fn place(mut cameras: Query<(&OrbitCamera, &mut Transform)>) {
     for (camera, mut transform) in &mut cameras {
-        *transform = camera.transform_at(camera.profile.distance);
+        *transform = camera.transform_at(camera.distance);
+    }
+}
+
+/// Resets each camera's distance to its profile's, before walls pull it in.
+fn reach_out(mut cameras: Query<&mut OrbitCamera>) {
+    for mut camera in &mut cameras {
+        camera.distance = camera.profile.distance;
     }
 }
 
