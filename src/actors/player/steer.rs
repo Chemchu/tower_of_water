@@ -1,10 +1,11 @@
 //! Steering: the controls' movement, turned from the camera's view onto the ground, and the
-//! jump button.
+//! jump button, both only while the player's state leaves it in control.
 
 use bevy::prelude::*;
 use character_controller::prelude::*;
 use orbit_camera::prelude::OrbitCamera;
 
+use super::state::{PlayerState, PlayerStateSystems};
 use crate::base::controls::Controls;
 use crate::base::roles::Player;
 
@@ -12,7 +13,9 @@ use crate::base::roles::Player;
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        (steer, press_jump).before(CharacterControllerSystems),
+        (steer, press_jump)
+            .after(PlayerStateSystems)
+            .before(CharacterControllerSystems),
     );
 }
 
@@ -23,29 +26,37 @@ pub fn camera_relative(movement: Vec2, forward: Vec2) -> Vec2 {
 }
 
 /// Turns the controls' movement into the player's ground direction; how far the stick is
-/// pushed only picks the gait, so the direction is full length.
+/// pushed only picks the gait, so the direction is full length. No direction while the player
+/// is not in control.
 fn steer(
     controls: Res<Controls>,
     camera: Single<&OrbitCamera>,
-    mut players: Query<&mut MovementInput, With<Player>>,
+    mut players: Query<(&mut MovementInput, &PlayerState), With<Player>>,
 ) {
     let direction = camera_relative(controls.movement, camera.ground_forward()).normalize_or_zero();
-    for mut input in &mut players {
-        input.0 = direction;
+    for (mut input, state) in &mut players {
+        input.0 = if state.in_control() {
+            direction
+        } else {
+            Vec2::ZERO
+        };
     }
 }
 
-/// Asks the player to jump when the jump button is pressed: triggers [`JumpPressed`].
+/// Asks the player to jump when the jump button is pressed while in control: triggers
+/// [`JumpPressed`].
 fn press_jump(
     controls: Res<Controls>,
-    players: Query<Entity, With<Player>>,
+    players: Query<(Entity, &PlayerState), With<Player>>,
     mut commands: Commands,
 ) {
     if !controls.jump.just_pressed {
         return;
     }
-    for entity in &players {
-        commands.trigger(JumpPressed { entity });
+    for (entity, state) in &players {
+        if state.in_control() {
+            commands.trigger(JumpPressed { entity });
+        }
     }
 }
 
