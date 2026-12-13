@@ -21,8 +21,6 @@ const LANDING_DURATION: f32 = 0.8;
 const TAKEOFF: &str = "Jump_Start";
 const TAKEOFF_START: f32 = 0.05;
 const TAKEOFF_SPEED: f32 = 2.5;
-const SOFT_IMPACT_SPEED: f32 = 6.5;
-const FULL_IMPACT_SPEED: f32 = 12.0;
 
 /// Every clip the mannequin plays; `band_speeds` are the walk, jog and sprint speeds the
 /// controller moves at.
@@ -75,8 +73,5 @@ fn air() -> AirClips {
         falling: "Jump_Loop".into(),
         landing: "Jump_Land".into(),
         landing_duration: LANDING_DURATION,
-        soft_impact_speed: SOFT_IMPACT_SPEED,
-        full_impact_speed: FULL_IMPACT_SPEED,
-        landing_lock: None,
     }
 }

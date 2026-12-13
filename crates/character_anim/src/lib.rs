@@ -22,7 +22,6 @@ mod bands;
 mod foot;
 mod gait;
 mod locomotion;
-mod movement_lock;
 mod posture;
 mod retarget;
 mod rig;
@@ -37,11 +36,10 @@ pub use action::{
     ActionPitch, ActionSpec, ActionStarted, ActionStatus, Cancel, Claim, Keep, PitchVariants,
     ReleaseAction, Want,
 };
-pub use air::{AirClips, GroundContact, TakeoffClip};
+pub use air::{AirClips, GroundContact, Land, TakeoffClip};
 pub use bands::SpeedBand;
 pub use foot::FootPlacement;
 pub use gait::ActiveGait;
-pub use movement_lock::{LockMovement, MovementLockRequest};
 pub use posture::{ActivePosture, Posture};
 pub use retarget::Retarget;
 pub use rig::{AnimationRig, AnimationSet, Directional, Locomotion, LocomotionClip};
@@ -63,6 +61,7 @@ impl Plugin for CharacterAnimPlugin {
             FixedPostUpdate,
             locomotion::record_physics_velocity.after(PhysicsSystems::Last),
         );
+        app.add_observer(air::land);
         app.add_observer(action::release_action);
         app.add_observer(action::want_action).add_systems(
             PostUpdate,
@@ -92,7 +91,7 @@ pub mod prelude {
     pub use crate::{
         ActionPitch, ActionSpec, ActionStarted, ActionStatus, ActiveGait, ActivePosture, AirClips,
         AnimationRig, AnimationSet, Cancel, CharacterAnimPlugin, CharacterAnimSystems, Directional,
-        FootPlacement, GroundContact, LockMovement, Locomotion, LocomotionClip,
-        MovementLockRequest, Posture, ReleaseAction, Retarget, SpeedBand, TakeoffClip, Want,
+        FootPlacement, GroundContact, Land, Locomotion, LocomotionClip, Posture, ReleaseAction,
+        Retarget, SpeedBand, TakeoffClip, Want,
     };
 }
