@@ -9,6 +9,7 @@ use character_controller::prelude::{Grounded, Jumped, Landed, Momentum};
 use orbit_camera::prelude::OrbitCamera;
 use orbit_camera::prelude::*;
 
+use crate::actors::player::PlayerState;
 use crate::base::controls::{Controls, ControlsSystems};
 use crate::base::roles::Player;
 
@@ -217,8 +218,7 @@ fn script(name: &str) -> Option<Script> {
             (2.0, Step::Teleport(Vec3::new(-30.0, 11.1, -50.0))),
             (2.1, Step::Look(-90.0, 15.0)),
             (3.0, Step::Hold(forward(false))),
-            (4.5, Step::Hold(Controls::default())),
-            (6.0, Step::Quit),
+            (7.0, Step::Quit),
         ],
         _ => return None,
     };
@@ -321,7 +321,16 @@ fn log_shake(shake: On<ShakeCamera>, probe: Res<Probe>) {
 fn log_player(
     time: Res<Time<Real>>,
     mut probe: ResMut<Probe>,
-    players: Query<(&Position, &LinearVelocity, &Grounded, &Momentum), With<Player>>,
+    players: Query<
+        (
+            &Position,
+            &LinearVelocity,
+            &Grounded,
+            &Momentum,
+            &PlayerState,
+        ),
+        With<Player>,
+    >,
     cameras: Query<(&OrbitCamera, &Surroundings)>,
 ) {
     probe.since_log += time.delta_secs();
@@ -329,9 +338,9 @@ fn log_player(
         return;
     }
     probe.since_log = 0.0;
-    for (position, velocity, grounded, momentum) in &players {
+    for (position, velocity, grounded, momentum, state) in &players {
         info!(
-            "probe t={:.2} pos={:.2} speed={:.2} vy={:.2} grounded={}",
+            "probe t={:.2} pos={:.2} speed={:.2} vy={:.2} grounded={} state={state:?}",
             probe.elapsed, position.0, momentum.speed, velocity.y, grounded.on_ground
         );
     }
